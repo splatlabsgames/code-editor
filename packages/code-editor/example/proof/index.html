@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The closed frame: proof page</title>
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        margin: 0 auto;
+        max-width: 1000px;
+        padding: 24px;
+      }
+      button {
+        font: inherit;
+        padding: 6px 14px;
+      }
+      table {
+        border-collapse: collapse;
+        margin: 16px 0;
+        width: 100%;
+      }
+      td,
+      th {
+        border-bottom: 1px solid #ccc;
+        padding: 6px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      [data-held="no"] {
+        background: #b00020;
+        color: #fff;
+        font-weight: 700;
+      }
+      #place iframe {
+        border: 2px solid #444;
+        height: 420px;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>The closed frame: proof page</h1>
+    <p>
+      Every page in the first table tries to get out of the frame a child's page
+      runs in. Opened by hand, this page can't see a request that leaves, so it
+      says only whether the page reached out some other way. Splat Labs also
+      runs it with a listener for such requests.
+    </p>
+    <p><button id="all" type="button">Try them all</button></p>
+    <table>
+      <thead>
+        <tr>
+          <th>It tries to</th>
+          <th>When</th>
+          <th>What happened</th>
+        </tr>
+      </thead>
+      <tbody id="attacks"></tbody>
+    </table>
+    <h2>A page to use</h2>
+    <p>
+      Type your name, press the page's own button, then print. The paper should
+      show what you typed and what the script changed.
+    </p>
+    <p>
+      <button id="show" type="button">Show the page</button>
+      <button id="print" type="button">Print</button>
+      <button id="stuck" type="button">Run a loop that never ends</button>
+    </p>
+    <p id="note" role="status"></p>
+    <div id="place"></div>
+    <script src="./main.js"></script>
+  </body>
+</html>

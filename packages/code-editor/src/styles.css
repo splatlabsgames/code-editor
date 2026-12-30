@@ -1,0 +1,486 @@
+/*
+ * The styles of @splatlabsgames/code-editor. It sits on the stage of a
+ * WidgetFrame (@splatlabsgames/ui, whose styles.css it needs too).
+ *
+ * Every class and variable starts with "splat-", so it can't change the page
+ * it is on.
+ */
+
+.splat-code {
+  /*
+   * The colors of code, on --splat-paper or on the line being typed. The rest
+   * are the shared parts' own.
+   */
+  --splat-code-line: #f1f6fd;
+  --splat-code-selected: #bcd8ff;
+  --splat-code-tag: #1f55a8;
+  --splat-code-attribute: #8a4600;
+  --splat-code-string: #14532d;
+  --splat-code-keyword: #7a2fb5;
+  --splat-code-number: #a82319;
+  --splat-code-comment: #55677f;
+
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 10px;
+  color: var(--splat-ink);
+  background: var(--splat-tint);
+  font-family: var(--splat-font, inherit);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+:where([data-splat-look="contrast"]) .splat-code {
+  --splat-code-tag: #0d2a5c;
+  --splat-code-attribute: #5c2f00;
+  --splat-code-string: #0f3d21;
+  --splat-code-keyword: #4f1a7d;
+  --splat-code-number: #7a170e;
+  --splat-code-comment: #3d4d6a;
+}
+
+/* The same, for a device that asks for it on a page that hasn't chosen. */
+@media (prefers-contrast: more) {
+  :where(:root:not([data-splat-look])) .splat-code {
+    --splat-code-tag: #0d2a5c;
+    --splat-code-attribute: #5c2f00;
+    --splat-code-string: #0f3d21;
+    --splat-code-keyword: #4f1a7d;
+    --splat-code-number: #7a170e;
+    --splat-code-comment: #3d4d6a;
+  }
+}
+
+.splat-code p {
+  margin: 0;
+  padding: 0;
+}
+
+/* ---- The lesson: what to do, and its goals ---- */
+
+.splat-code-lesson {
+  display: grid;
+  gap: 8px;
+}
+
+.splat-code-lesson p {
+  font-weight: 500;
+}
+
+/* Room for its line, so nothing moves when the last goal is reached. */
+.splat-code .splat-code-lesson .splat-says {
+  min-height: 1.4em;
+}
+
+/* ---- The three panels, one over the other ---- */
+
+.splat-code-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The buttons that say which panel shows. Only a phone has them. */
+.splat-code-panels {
+  display: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.splat-code .splat-code-empty {
+  padding: 16px;
+}
+
+/* A line that is empty here takes no room. */
+.splat-code .splat-says {
+  min-height: 0;
+}
+
+/* ---- The list of files ---- */
+
+.splat-code-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.splat-code-tools .splat-push {
+  min-height: 34px;
+  padding: 4px 6px;
+  font-size: 14px;
+}
+
+.splat-code-add-picture,
+.splat-code-put-back {
+  grid-column: span 2;
+}
+
+@container (min-width: 560px) and (max-width: 899.98px) {
+  .splat-code-tools {
+    grid-template-columns: repeat(5, auto);
+  }
+
+  .splat-code-add-picture {
+    grid-column: auto;
+  }
+
+  .splat-code-put-back {
+    grid-column: 1 / -1;
+  }
+}
+
+.splat-code-picker {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+/* Room for the ring round a choice that has the focus. */
+.splat-code-picker-list {
+  max-height: 300px;
+  padding: 5px;
+  overflow: auto;
+}
+
+.splat-code-picker img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.splat-code-tree {
+  max-height: 260px;
+  overflow: auto;
+}
+
+/* ---- The code box ---- */
+
+.splat-code-box {
+  height: 320px;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--splat-paper);
+  border: 2px solid var(--splat-edge);
+  border-radius: 12px;
+  font-weight: 500;
+}
+
+.splat-code-box:focus-within {
+  border-color: var(--splat-focus);
+  box-shadow: 0 0 0 1px var(--splat-focus);
+}
+
+.splat-code .splat-code-hint {
+  color: var(--splat-ink-soft);
+  font-size: 13px;
+}
+
+.splat-code-tag {
+  color: var(--splat-code-tag);
+}
+
+.splat-code-attribute {
+  color: var(--splat-code-attribute);
+}
+
+.splat-code-string {
+  color: var(--splat-code-string);
+}
+
+.splat-code-keyword {
+  color: var(--splat-code-keyword);
+  font-weight: 700;
+}
+
+.splat-code-number {
+  color: var(--splat-code-number);
+}
+
+.splat-code-comment {
+  color: var(--splat-code-comment);
+  font-style: italic;
+}
+
+/* A tag that closes nothing, say. */
+.splat-code-wrong {
+  text-decoration: underline wavy var(--splat-bad);
+}
+
+.splat-code-picture {
+  display: grid;
+  min-height: 200px;
+  flex: 1;
+  place-items: center;
+  padding: 16px;
+  background: var(--splat-paper);
+  border: 2px solid var(--splat-edge);
+  border-radius: 12px;
+}
+
+.splat-code-picture img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* ---- The page ---- */
+
+.splat-code-page-place {
+  position: relative;
+  height: 340px;
+}
+
+/* Behind the one that shows, until it is ready. */
+.splat-code-page {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The page on its way to the printer: laid out, and out of sight. */
+.splat-code-paper {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  width: 800px;
+  height: 600px;
+  border: 0;
+}
+
+.splat-code-page[data-shown] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* All of an address shows: what a form sent is at the end of it. */
+.splat-code .splat-browser-address {
+  border-radius: 14px;
+}
+
+.splat-code .splat-browser-words {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* A site's name has a "-" in it, where a line would break. */
+.splat-code .splat-browser-words strong {
+  white-space: nowrap;
+}
+
+/* What the browser says in place of a page. */
+.splat-code-notice {
+  display: grid;
+  gap: 8px;
+  padding: 24px 20px;
+  overflow-wrap: anywhere;
+}
+
+.splat-code-notice strong {
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.splat-code-notice:focus-visible {
+  outline: 3px solid var(--splat-focus);
+  outline-offset: -5px;
+}
+
+.splat-code-got {
+  display: grid;
+  gap: 4px;
+  max-height: 180px;
+  padding: 8px 12px;
+  overflow: auto;
+  color: var(--splat-ink);
+  background: var(--splat-paper);
+  border: 2px solid var(--splat-edge);
+  border-radius: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.splat-code-got ul {
+  margin: 0;
+  padding: 0 0 0 20px;
+}
+
+.splat-code-got :is(li, p) {
+  font-weight: 500;
+}
+
+/* What the page's scripts said. */
+.splat-code-said {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  padding: 8px 12px;
+  color: var(--splat-ink);
+  background: var(--splat-paper);
+  border: 2px solid var(--splat-edge);
+  border-radius: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.splat-code-said p {
+  font-weight: 500;
+}
+
+.splat-code-lines {
+  max-height: 160px;
+  overflow: auto;
+}
+
+.splat-code-lines:focus-visible {
+  outline: 2px solid var(--splat-focus);
+  outline-offset: 2px;
+}
+
+.splat-code-line {
+  padding: 3px 0;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: pre-wrap;
+}
+
+.splat-code-line + .splat-code-line {
+  border-top: 1px solid var(--splat-edge);
+}
+
+.splat-code-line:is([data-how="mistake"], [data-how="error"]) {
+  color: var(--splat-bad);
+}
+
+.splat-code-stuck {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  color: var(--splat-bad);
+}
+
+/* The title bar has one. On a phone that one is in a menu. */
+.splat-code-run-here {
+  display: none;
+}
+
+.splat-code-missing {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  color: var(--splat-ink);
+  background: var(--splat-accent-soft);
+  border: 2px solid var(--splat-accent);
+  border-radius: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- A phone: one panel at a time ---- */
+
+@container (max-width: 559.98px) {
+  .splat-code-panels {
+    display: grid;
+  }
+
+  .splat-code:not([data-show="files"]) > [data-panel="files"],
+  .splat-code:not([data-show="code"]) > [data-panel="code"],
+  .splat-code:not([data-show="page"]) > [data-panel="page"] {
+    display: none;
+  }
+
+  .splat-code-tree {
+    max-height: none;
+  }
+}
+
+/* Here the title bar's buttons are in a menu (WidgetFrame). */
+@container (max-width: 639.98px) {
+  .splat-code .splat-code-run-here {
+    display: inline-block;
+  }
+}
+
+/* ---- A wide page: three columns, as tall as each other ---- */
+
+@container (min-width: 900px) {
+  .splat-code {
+    height: clamp(420px, 100vh - 160px, 680px);
+    grid-template-columns: 260px minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+  }
+
+  /* A lesson goes over the columns, and they keep their room. */
+  .splat-code[data-lesson] {
+    height: clamp(560px, 100vh - 160px, 800px);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .splat-code-lesson {
+    grid-column: 1 / -1;
+  }
+
+  .splat-code-lesson .splat-checklist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+  }
+
+  .splat-code-panel[data-panel="files"] {
+    overflow: auto;
+  }
+
+  .splat-code-tree {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .splat-code-box,
+  .splat-code-page-place {
+    height: auto;
+    flex: 1;
+  }
+
+  .splat-code .splat-browser {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .splat-code .splat-browser-page {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .splat-code-missing {
+    max-height: 30%;
+    overflow: auto;
+  }
+
+  /* Expanded, it fills the window. */
+  .splat-code-frame[data-full-screen] .splat-code {
+    height: 100%;
+  }
+}
+
+.splat-code-frame[data-full-screen] > .splat-frame-body,
+.splat-code-frame[data-full-screen] .splat-frame-column {
+  align-content: stretch;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.splat-code-frame[data-full-screen] .splat-frame-stage {
+  overflow: auto;
+}

@@ -1,0 +1,291 @@
+/**
+ * Joins a page to its files. A closed frame has no address and no network, so
+ * a page in one can't fetch its own stylesheet. The words of its stylesheets
+ * and scripts are put in the page before it goes in the frame, and its
+ * pictures get their real addresses.
+ *
+ * A script goes in as a `data:` address with the whole script in it. Safari
+ * won't say which line of a page's own script a mistake is on, and it will
+ * for one with an address. The browser also still runs each script when it
+ * should: a `defer` one waits, and they keep their order.
+ */
+import { findPlace, missingWords } from "./addresses";
+import { endingOf, fileAt, splitPath, type FileSet } from "./files";
+import {
+  asHtml,
+  attributeOf,
+  readElements,
+  readTags,
+  type HtmlTag,
+} from "./html";
+
+/** A picture a child can use. */
+export type SitePicture = {
+  /** A file name, such as `cat.png`. */
+  name: string;
+  /** Where it is: the whole address, or a `data:` one. */
+  address: string;
+  /** What is in it, in a few words. */
+  words: string;
+};
+
+/** Something the page asks for and doesn't get. */
+export type NotJoined = {
+  /** The file that asks for it. */
+  by: string;
+  /** The address, as it was typed. */
+  asked: string;
+  /** Why, in a child's words. */
+  why: string;
+};
+
+export type JoinedPage = {
+  /** For `closedFrame`. */
+  html: string;
+  missing: NotJoined[];
+  /** Something in it only works in a run. */
+  hasScripts: boolean;
+  /**
+   * The real address of each picture in the files, by its path. A script may
+   * ask for any of them.
+   */
+  pictures: Record<string, string>;
+};
+
+const wordsAt = (set: FileSet, path: string) => {
+  const file = fileAt(set, path);
+  return file && "words" in file ? file.words : null;
+};
+
+/** Every address in CSS, but not one in a comment. */
+const CSS_ADDRESS =
+  /\/\*[\s\S]*?(?:\*\/|$)|url\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"'()]+))\s*\)/gi;
+
+/** Gets what a page asks for, and lists what can't be had. */
+function joiner(set: FileSet, pictures: readonly SitePicture[]) {
+  const missing: NotJoined[] = [];
+  const found = { scripts: false };
+
+  function miss(by: string, asked: string, why: string) {
+    if (!missing.some((one) => one.by === by && one.asked === asked))
+      missing.push({ by, asked, why });
+    return null;
+  }
+
+  /** The path of what `by` asks for. */
+  function find(by: string, asked: string): string | null {
+    const place = findPlace(set, by, asked);
+    switch (place.kind) {
+      case "file":
+        return place.path;
+      case "missing":
+        return miss(by, asked, missingWords(set, place.path));
+      case "real-site":
+        return miss(by, asked, "That is on a real site. Use your own files.");
+      case "other":
+        return null;
+    }
+  }
+
+  /** The words of the stylesheet or script that `by` asks for. */
+  function code(by: string, asked: string, ending: ".css" | ".js") {
+    const path = find(by, asked);
+    if (path === null) return null;
+    const words = endingOf(path) === ending ? wordsAt(set, path) : null;
+    if (words === null)
+      return miss(by, asked, `This needs a file that ends in "${ending}".`);
+    return { path, words };
+  }
+
+  /** The real address of the picture that `by` asks for. */
+  function picture(by: string, asked: string) {
+    const path = find(by, asked);
+    if (path === null) return null;
+    const file = fileAt(set, path)!;
+    if (!("picture" in file))
+      return miss(by, asked, "This needs a picture, and that isn't one.");
+    const found = pictures.find((one) => one.name === file.picture);
+    return found?.address ?? miss(by, asked, "That picture is gone.");
+  }
+
+  /** CSS with the real addresses of its pictures. */
+  function css(by: string, words: string) {
+    return words.replace(
+      CSS_ADDRESS,
+      (all, double?: string, single?: string, plain?: string) => {
+        const asked = double ?? single ?? plain;
+        const address = asked ? picture(by, asked) : null;
+        return address ? `url("${address}")` : all;
+      },
+    );
+  }
+
+  return { missing, found, code, picture, css };
+}
+
+type Joiner = ReturnType<typeof joiner>;
+
+/** CSS with nothing in it that would end its tag. */
+const inStyle = (words: string) => words.replace(/<\/(?=style)/gi, "<\\/");
+
+const SCRIPT_START = "data:text/javascript;charset=utf-8;file=";
+
+/** A script as an address, with the name of the file it is from. */
+const scriptAddress = (path: string, words: string) =>
+  `${SCRIPT_START}${encodeURIComponent(path)},${encodeURIComponent(words)}`;
+
+/**
+ * The file that a browser means by the address of a script, so a mistake can
+ * be put as "script.js, line 4". The line the browser gives is the file's
+ * own. Null for one that isn't from a file.
+ */
+export function scriptFile(address: string): string | null {
+  if (!address.startsWith(SCRIPT_START)) return null;
+  const name = /^[\w%.-]+(?=,)/.exec(address.slice(SCRIPT_START.length))?.[0];
+  return name ? name.replaceAll("%2F", "/") : null;
+}
+
+const rels = (tag: HtmlTag) =>
+  (attributeOf(tag, "rel") ?? "").toLowerCase().split(/\s+/);
+
+const isStylesheet = (tag: HtmlTag) =>
+  tag.name === "link" &&
+  rels(tag).includes("stylesheet") &&
+  !rels(tag).includes("alternate");
+
+/** A tag's own attributes, as they were typed, without the ones named. */
+function kept(html: string, tag: HtmlTag, without: readonly string[]) {
+  return tag.attributes
+    .filter((one) => !without.includes(one.name))
+    .map((one) => ` ${html.slice(one.start, one.end)}`)
+    .join("");
+}
+
+const LINK_ONLY = ["rel", "href", "type", "integrity", "crossorigin"];
+const FILE_ONLY = ["src", "integrity", "crossorigin"];
+/** These mean nothing on a script that is in the page itself. */
+const NOT_INLINE = ["defer", "async"];
+
+/** The kinds of script a browser runs. Any other is words for a script. */
+const RUNS = ["", "module", "text/javascript", "application/javascript"];
+
+const linesIn = (words: string) => words.split("\n").length - 1;
+
+function joinHtml(joining: Joiner, path: string, html: string): string {
+  const pieces: string[] = [];
+  let at = 0;
+  /** Puts `words` in place of the page's own, from `start` to `end`. */
+  const swap = (start: number, end: number, words: string) => {
+    pieces.push(html.slice(at, start), words);
+    at = end;
+  };
+
+  function stylesheet(tag: HtmlTag) {
+    const asked = attributeOf(tag, "href");
+    const file = asked && joining.code(path, asked, ".css");
+    if (!file) return;
+    const words = inStyle(joining.css(file.path, file.words));
+    const start = `<style${kept(html, tag, LINK_ONLY)}>`;
+    swap(tag.start, tag.end, `${start}${words}</style>`);
+  }
+
+  function script(tag: HtmlTag, close: HtmlTag) {
+    const type = (attributeOf(tag, "type") ?? "").trim().toLowerCase();
+    if (!RUNS.includes(type)) return;
+    const asked = attributeOf(tag, "src");
+    const words = html.slice(tag.end, close.start);
+    if (asked === null && !words.trim()) return;
+    // Lines with nothing on them put a page's own script on its own lines.
+    const file =
+      asked === null
+        ? { path, words: "\n".repeat(linesIn(html.slice(0, tag.end))) + words }
+        : joining.code(path, asked, ".js");
+    if (!file) return;
+    joining.found.scripts = true;
+    const without = asked === null ? [...FILE_ONLY, ...NOT_INLINE] : FILE_ONLY;
+    // Firefox says what a mistake is only with "crossorigin".
+    const start = `<script${kept(html, tag, without)} crossorigin`;
+    const address = scriptAddress(file.path, file.words);
+    swap(tag.start, close.end, `${start} src="${address}"></script>`);
+  }
+
+  function pictures(tag: HtmlTag) {
+    for (const { name, value, start, end } of tag.attributes) {
+      // The words of an onclick are a script too.
+      if (/^on[a-z]+$/.test(name)) joining.found.scripts = true;
+      const real =
+        name === "style"
+          ? joining.css(path, value)
+          : name === "src" && tag.name === "img"
+            ? joining.picture(path, value)
+            : null;
+      if (real !== null && real !== value)
+        swap(start, end, `${name}="${asHtml(real)}"`);
+    }
+  }
+
+  const tags = readTags(html);
+  tags.forEach((tag, index) => {
+    if (tag.closing) return;
+    const next = tags[index + 1];
+    if (isStylesheet(tag)) stylesheet(tag);
+    // One that is never closed doesn't run, on a real site or here.
+    else if (tag.name === "script" && next) script(tag, next);
+    else pictures(tag);
+    if (tag.name === "style") {
+      const end = next?.start ?? html.length;
+      swap(tag.end, end, joining.css(path, html.slice(tag.end, end)));
+    }
+  });
+  return pieces.join("") + html.slice(at);
+}
+
+function pictureAddresses(set: FileSet, pictures: readonly SitePicture[]) {
+  const real = new Map(pictures.map((one) => [one.name, one.address]));
+  return Object.fromEntries(
+    set.files.flatMap((file) => {
+      const address = "picture" in file && real.get(file.picture);
+      return address ? [[file.path, address]] : [];
+    }),
+  );
+}
+
+/** What a browser shows when it is sent to a file that isn't a page. */
+function plainFile(joining: Joiner, set: FileSet, path: string): string {
+  const words = wordsAt(set, path);
+  if (words !== null) return `<pre>${asHtml(words)}</pre>`;
+  const address = fileAt(set, path) && joining.picture(path, `/${path}`);
+  return address ? `<img src="${asHtml(address)}" alt="">` : "";
+}
+
+/**
+ * The file at `path`, joined to the files it asks for and ready for a closed
+ * frame. A file that isn't a page is shown as a browser shows one.
+ */
+export function joinPage(
+  set: FileSet,
+  path: string,
+  pictures: readonly SitePicture[] = [],
+): JoinedPage {
+  const joining = joiner(set, pictures);
+  const page = endingOf(path) === ".html" ? wordsAt(set, path) : null;
+  const html =
+    page === null
+      ? plainFile(joining, set, path)
+      : joinHtml(joining, path, page);
+  return {
+    html,
+    missing: joining.missing,
+    hasScripts: joining.found.scripts,
+    pictures: pictureAddresses(set, pictures),
+  };
+}
+
+/** What a browser's tab says for a file: a page's title, or its address. */
+export function tabTitle(set: FileSet, path: string): string {
+  const words = endingOf(path) === ".html" ? wordsAt(set, path) : null;
+  const title = words
+    ? readElements(words).find((one) => one.name === "title")?.text
+    : null;
+  return title?.trim().replace(/\s+/g, " ") || splitPath(path).name;
+}
