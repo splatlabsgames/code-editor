@@ -5,6 +5,8 @@ version starts with `0.`, any release may change the API.
 
 ## Unreleased
 
+## 0.1.0 (2026-12-30)
+
 A small code editor for kids, from Splat Labs.
 
 - `CodeEditor`: files and folders, a box to type HTML, CSS and JavaScript in,
