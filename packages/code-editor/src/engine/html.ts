@@ -171,6 +171,25 @@ export function readTags(html: string): HtmlTag[] {
   return readPieces(html).filter((piece) => typeof piece !== "string");
 }
 
+/**
+ * Whether every tag that is opened is closed, and in the right order. A
+ * browser puts in what is missing, so a page can look right without it. A
+ * page with no tags has closed none.
+ */
+export function closesAll(html: string): boolean {
+  const open: string[] = [];
+  const tags = readTags(html);
+  for (const { name, closing } of tags) {
+    if (!closing && !EMPTY.includes(name)) open.push(name);
+    if (closing && open.pop() !== name) return false;
+  }
+  return tags.length > 0 && open.length === 0;
+}
+
+/** Whether a page starts by saying it is HTML, in the way of today. */
+export const hasDoctype = (html: string) =>
+  /^\s*<!doctype\s+html\s*>/i.test(html);
+
 export function attributeOf(
   { attributes }: Pick<HtmlTag, "attributes">,
   name: string,

@@ -59,6 +59,11 @@ export type CodeEditorProps = ToyProps & {
   about?: string;
   /** The path of the file to open first. A lesson has its own. */
   open?: string;
+  /**
+   * The pretend browser has `Phone` and `Wide` buttons, and draws the page
+   * as wide as one or the other. A lesson can ask for them too.
+   */
+  sizes?: boolean;
   /** False leaves Print out, for where nothing can print: an app, say. */
   canPrint?: boolean;
   /**
@@ -144,7 +149,7 @@ function CodePanel({
             }}
             onType={(words) => onWrite(file.path, words)}
           />
-          <p className="splat-code-hint" id={hint}>
+          <p className="splat-hidden" id={hint}>
             Tab moves your code along. To leave the box, press Esc and then Tab.
           </p>
           <Says good={problem ? false : undefined}>{problem}</Says>
@@ -189,6 +194,7 @@ function Editor({
   lesson,
   about = lesson?.about,
   open = "",
+  sizes = lesson?.sizes ?? false,
   canPrint = true,
   onRun: tellRun,
   bar,
@@ -198,12 +204,18 @@ function Editor({
     keepAs,
     onChange,
   });
-  const { reached, done, problem, onLook, startAgain } = useLesson(lesson, {
-    set,
-    ready,
-    newest,
-    change,
-  });
+  const {
+    reached,
+    done,
+    problem,
+    onLook,
+    onRules,
+    onSent,
+    onSaid,
+    startAgain,
+  } = useLesson(lesson, { set, ready, newest, change });
+  /** How many mistakes are listed with the page. */
+  const [mistakes, setMistakes] = useState(0);
   const hasGoal = reached.length > 0;
   const toy = useToy({ frame, hasGoal, done, onUse, onPass });
   const first = lesson ? lesson.folder + lesson.open : open;
@@ -305,6 +317,10 @@ function Editor({
               onClick={() => setPanel(each)}
             >
               {PANELS[each]}
+              {/* A child who types on a phone can't see the page's list. */}
+              {each === "page" && mistakes > 0
+                ? ` · ${mistakes} ${mistakes === 1 ? "mistake" : "mistakes"}`
+                : null}
             </Button>
           ))}
         </div>
@@ -349,7 +365,12 @@ function Editor({
                 pictures={pictures}
                 stuckBefore={stuck}
                 lesson={lesson}
+                sizes={sizes}
                 onLook={onLook}
+                onRules={onRules}
+                onSent={onSent}
+                onSaid={onSaid}
+                onMistakes={setMistakes}
                 ref={pageRef}
                 onHasPage={setHasPage}
                 onRun={onRun}

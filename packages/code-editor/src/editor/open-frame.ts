@@ -1,6 +1,7 @@
 import {
   closedFrame,
   frameAsk,
+  frameKnows,
   frameLook,
   framedPage,
   framePart,
@@ -60,6 +61,7 @@ export function openFrame(
     frame,
     ask: (what: Parameters<typeof frameAsk>[1]) => post(frameAsk(id, what)),
     look: (looks: readonly Look[]) => post(frameLook(id, looks)),
+    knows: (asks: readonly (readonly string[])[]) => post(frameKnows(id, asks)),
     scrollTo: (top: number) => post(frameScroll(id, top)),
     goTo: (part: string) => post(framePart(id, partId(part))),
     close() {

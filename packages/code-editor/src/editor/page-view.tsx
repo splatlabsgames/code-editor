@@ -5,10 +5,16 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type CSSProperties,
   type Ref,
 } from "react";
 
-import type { FrameSays, Look } from "../engine";
+import {
+  PAGE_SIZES,
+  type FrameSays,
+  type Look,
+  type PageSize,
+} from "../engine";
 import { openFrame, type OpenFrame, type SiteFacts } from "./open-frame";
 
 type Showing = {
@@ -25,9 +31,13 @@ type Showing = {
 export type PageNews =
   | Extract<
       FrameSays,
-      { kind: "link" | "form" | "history" | "left" | "said" | "look" }
+      { kind: "link" | "form" | "history" | "left" | "said" | "look" | "alert" }
     >
-  | { kind: "stuck"; is: boolean };
+  /** It has loaded in a run: its scripts have had their first go. */
+  | { kind: "ran" }
+  | { kind: "stuck"; is: boolean }
+  /** What the browser said of these styles, a letter for each. */
+  | { kind: "knows"; asks: readonly (readonly string[])[]; known: string };
 
 /** A page that hasn't said it is ready by now is shown as it is. */
 const LONGEST_WAIT = 1_500;
@@ -84,6 +94,8 @@ export function PageView({
   pictures,
   site,
   looks,
+  asks,
+  size,
   onNews,
 }: {
   ref?: Ref<PageHandle>;
@@ -103,16 +115,36 @@ export function PageView({
   site: SiteFacts;
   /** What a lesson's goals ask of the page, each time it is drawn. */
   looks: readonly Look[];
+  /** The styles to ask its browser about, each a name and a value. */
+  asks: readonly (readonly string[])[];
+  /** Draws it as wide as a phone, or a wide screen, and fits that in. */
+  size?: PageSize;
   onNews: (news: PageNews) => void;
 }) {
   const placeRef = useRef<HTMLDivElement>(null);
   const showing = useRef<Showing | null>(null);
   /** A script in one of the frames doesn't end, or may not. */
   const isStuck = useRef(false);
-  const newest = useRef({ load, part, run, site, looks, onNews });
+  const newest = useRef({ load, part, run, site, looks, size, onNews });
   useEffect(() => {
-    newest.current = { load, part, run, site, looks, onNews };
+    newest.current = { load, part, run, site, looks, size, onNews };
   });
+
+  // A page drawn wider than its place is shown smaller, to fit.
+  const width = size ? PAGE_SIZES[size] : 0;
+  useEffect(() => {
+    const place = placeRef.current!;
+    if (!width || typeof ResizeObserver === "undefined") return;
+    const fit = () =>
+      place.style.setProperty(
+        "--splat-code-page-scale",
+        String(Math.min(1, place.clientWidth / width) || 1),
+      );
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(place);
+    return () => watch.disconnect();
+  }, [width]);
 
   /** Who waits for a copy of the page. */
   const onCopy = useRef<((html: string) => void) | null>(null);
@@ -151,13 +183,16 @@ export function PageView({
       // The last page still shows while the next one is made ready. What it
       // asks for then would be taken as the next one's.
       const now = newest.current;
-      if (now.load === load && now.run === run) now.onNews(news);
+      if (now.load === load && now.run === run && now.size === size)
+        now.onNews(news);
     };
     const hear = (says: FrameSays) => {
       if (says.kind === "ready") {
         isReady = true;
+        if (run) tell({ kind: "ran" });
         const { looks } = newest.current;
         if (looks.length) next.open.look(looks);
+        if (asks.length) next.open.knows(asks);
         const to = isSame ? "" : newest.current.part;
         if (next.top === 0 && !to) return show();
         // It is shown once it is as far down as it should be.
@@ -169,13 +204,16 @@ export function PageView({
         show();
       } else if (says.kind === "here") watch?.answered();
       else if (says.kind === "copy") onCopy.current?.(says.html);
+      else if (says.kind === "knows")
+        tell({ kind: "knows", asks, known: says.known });
       else if (
         says.kind === "link" ||
         says.kind === "form" ||
         says.kind === "history" ||
         says.kind === "left" ||
         says.kind === "said" ||
-        says.kind === "look"
+        says.kind === "look" ||
+        says.kind === "alert"
       )
         tell(says);
     };
@@ -221,7 +259,10 @@ export function PageView({
       // another is ready.
       if (showing.current !== next) next.open.close();
     };
-  }, [load, run, html, pictures]);
+    // Its looks are for one size, so another size is another copy. The
+    // styles to ask about are in `html` already.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load, run, html, pictures, size]);
 
   useEffect(
     () => () => {
@@ -231,7 +272,18 @@ export function PageView({
     [],
   );
 
-  return <div className="splat-code-page-place" ref={placeRef} />;
+  return (
+    <div
+      className="splat-code-page-place"
+      data-size={size}
+      style={
+        width
+          ? ({ "--splat-code-page-width": `${width}px` } as CSSProperties)
+          : undefined
+      }
+      ref={placeRef}
+    />
+  );
 }
 
 /** `value`, once it has been the same for this long. */

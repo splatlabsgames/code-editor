@@ -55,7 +55,9 @@ beforeEach(() => {
 afterEach(() => draw(null));
 
 const rows = () => all("[role='treeitem']").map((row) => row.textContent);
-const tabs = () => all("[role='tab']").map((tab) => tab.textContent);
+/** The open files. The console has a tab too. */
+const tabs = () =>
+  all("[data-panel='code'] [role='tab']").map((tab) => tab.textContent);
 const paths = () => newest.files.map((file) => file.path);
 const box = () => EditorView.findFromDOM(all(".cm-editor")[0]!)!;
 const code = () => box().state.doc.toString();
@@ -409,7 +411,7 @@ test("scripts wait for Run, and typing makes them still again", async () => {
       ["log", "New"],
     ]),
   );
-  assert.match(said()!, /What the page saidNew$/);
+  assert.match(said()!, /ConsoleNew$/);
   // Its links run their pages too.
   await pageSays("link", "still.html");
   assert.equal(runs(), true);
@@ -419,9 +421,52 @@ test("scripts wait for Run, and typing makes them still again", async () => {
   await wait(350);
   assert.equal(runs(), false);
   assert.match(said()!, /Press Run/);
-  // A page with no scripts has nothing to say.
+  // A page with no scripts says so.
   await press("[role='treeitem']", "still.html");
-  assert.equal(said(), null);
+  assert.match(said()!, /This page has no scripts/);
+});
+
+test("the console counts what is in red, and Clear empties it", async () => {
+  await draw(<Page start={SCRIPTED} />);
+  await run();
+  await pageSays(
+    "said",
+    JSON.stringify([
+      ["log", "Hello"],
+      ["warn", "Careful"],
+      ["mistake", "Oh no", "data:text/javascript;charset=utf-8;file=a.js,x", 3],
+    ]),
+  );
+  const counts = () =>
+    all(".splat-code-said-count").map((one) => one.textContent!.trim());
+  assert.deepEqual(counts(), ["1 error", "1 warning"]);
+  await press("button", "Clear the console");
+  assert.equal(all(".splat-code-line").length, 0);
+  assert.deepEqual(counts(), []);
+  assert.match(said()!, /Nothing yet/);
+});
+
+test("the bar between the page and the console moves with the arrow keys", async () => {
+  await draw(<Page />);
+  const bar = () =>
+    named("[role='separator']", "Make the console taller or shorter");
+  const key = (key: string) =>
+    act(async () => {
+      bar().dispatchEvent(
+        new window.KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    });
+  assert.equal(bar().getAttribute("aria-valuenow"), "30");
+  await key("ArrowUp");
+  assert.equal(bar().getAttribute("aria-valuenow"), "35");
+  await key("End");
+  assert.equal(bar().getAttribute("aria-valuenow"), "10");
+});
+
+test("what to do can be shut", async () => {
+  await draw(<CodeEditor files={PETS} about="Make a page for a zoo." />);
+  await press(".splat-drawer-toggle", "What to do");
+  assert.equal(all(".splat-code-lesson .splat-drawer-body")[0]!.hidden, true);
 });
 
 test("a page that keeps going to other pages is stopped", async () => {
@@ -638,6 +683,36 @@ test("a goal about the drawn page is asked of the page", async () => {
   // Another page's answer isn't about these.
   await pageSays("link", "none.html");
   assert.deepEqual(goals(), [true, true]);
+});
+
+test("a goal about a form is reached once it is sent, and stays", async () => {
+  passes = 0;
+  const lesson: Lesson = {
+    ...TWO_PAGES,
+    goals: [{ goal: "sent", name: "pet", to: "cat.html" }],
+  };
+  const cat = { path: `${lesson.folder}cat.html`, words: "<h1>Cat</h1>" };
+  const page = { path: `${lesson.folder}index.html`, words: "<form>" };
+  await draw(<Taught lesson={lesson} start={setOf(page, cat)} />);
+  const send = (value: string) =>
+    pageSays(
+      "form",
+      JSON.stringify({
+        action: "cat.html",
+        method: "get",
+        sent: [["pet", value]],
+      }),
+    );
+  await send("");
+  assert.deepEqual(goals(), [false]);
+  await press("button", "Back");
+  await send("Tom");
+  assert.match(address()!, /cat\.html\?pet=Tom$/);
+  assert.deepEqual(goals(), [true]);
+  assert.equal(passes, 1);
+  await press("button", "Back");
+  await type("<form><p>Changed</p>");
+  assert.deepEqual(goals(), [true]);
 });
 
 test("a lesson's files are put back, once it is sure", async () => {

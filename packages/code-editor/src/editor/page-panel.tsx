@@ -9,9 +9,11 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { PretendBrowser, Says } from "@splatlabsgames/ui";
+import { Button, PretendBrowser, Says } from "@splatlabsgames/ui";
 
 import {
+  cssAsks,
+  cssMistakes,
   endRun,
   fileAt,
   followLink,
@@ -20,6 +22,7 @@ import {
   lessonLooks,
   loadAgain,
   missingWords,
+  pageSheets,
   sendForm,
   shownAddress,
   SITE,
@@ -28,8 +31,12 @@ import {
   type FileSet,
   type FileVisit,
   type JoinedPage,
+  type Known,
   type Lesson,
+  type PageSize,
   type SaidLine,
+  type SentForm,
+  type Sheet,
   type SitePicture,
   type Visit,
   type Visits,
@@ -42,6 +49,7 @@ import {
 } from "./page-view";
 import { usePaper, type Printed } from "./paper";
 import { addLines, Said } from "./said";
+import { Split } from "./split";
 
 const HOST = SITE.slice("https://".length, -1);
 
@@ -133,6 +141,29 @@ function useJoined(
   );
 }
 
+/** How long after the last key a mistake in a stylesheet is told. */
+const TELL_AFTER = 2_000;
+/** More than this would be a wall of words. */
+const MOST_TOLD = 4;
+
+const NO_SHEETS: { path: string; sheet: Sheet }[] = [];
+
+/** The stylesheets of a page, each with the path of its file. */
+function useSheets(set: FileSet, page: string | null) {
+  return useMemo(
+    () => (page === null ? NO_SHEETS : pageSheets(set, page)),
+    [set, page],
+  );
+}
+
+const toldOf = (sheets: typeof NO_SHEETS, known: Known) =>
+  sheets.flatMap(({ path, sheet }) =>
+    cssMistakes(sheet, known).map((mistake) => ({ path, ...mistake })),
+  );
+
+/** The names of the sizes a page can be drawn at. */
+const SIZES: Record<PageSize, string> = { phone: "Phone", wide: "Wide" };
+
 /** A page may go to this many others, in this many milliseconds. */
 const MOST_MOVES = 10;
 const MOVES_IN = 5_000;
@@ -155,7 +186,20 @@ function useTooMany() {
 const NO_LINES: readonly SaidLine[] = [];
 
 /** What came from one load of a page, in one run. */
-type News = { from: string; lines: readonly SaidLine[]; isStuck: boolean };
+type News = {
+  from: string;
+  lines: readonly SaidLine[];
+  /** The ones in the console. Clear empties it, and not what goals look at. */
+  shown: readonly SaidLine[];
+  isStuck: boolean;
+  /** It has loaded, in a run. */
+  ran: boolean;
+  /** What its scripts said with `alert`, and nobody has read yet. */
+  alerts: readonly string[];
+};
+
+/** A script that says more than this at once is not read anyway. */
+const MOST_ALERTS = 5;
 
 /** What to say once a page was printed, or wasn't. */
 function printedWords(printed: Printed) {
@@ -171,14 +215,22 @@ function printedWords(printed: Printed) {
 /** Until a stuck page has really gone. It would stop the paper's frame too. */
 const GONE_IN = 300;
 
-/** The pretend browser, and what the page asked for and didn't get. */
+/**
+ * The pretend browser, with the page over its console, and what the page asked
+ * for and didn't get.
+ */
 export function PagePanel({
   set,
   visits,
   pictures,
   stuckBefore,
   lesson,
+  sizes,
   onLook,
+  onRules,
+  onSent,
+  onSaid,
+  onMistakes,
   onVisits,
   onRun,
   onHasPage,
@@ -190,8 +242,32 @@ export function PagePanel({
   stuckBefore: string | null;
   pictures: readonly SitePicture[];
   lesson: Lesson | undefined;
-  /** What the lesson's looks found in the page at this path. */
-  onLook: (path: string, facts: string[][]) => void;
+  /** There are `Phone` and `Wide` buttons, and the page is one or the other. */
+  sizes: boolean;
+  /** What the lesson's looks found in the page at this path, at this size. */
+  onLook: (
+    path: string,
+    facts: string[][],
+    /** The files that the page was made from. */
+    files: FileSet,
+    size?: PageSize,
+  ) => void;
+  /** The stylesheets of the page at this path, and what the browser knows. */
+  onRules: (path: string, sheets: readonly Sheet[], known: Known) => void;
+  /** The page at this path sent a form. */
+  onSent: (path: string, form: SentForm) => void;
+  /**
+   * What the scripts of the page at this path have said in this run, and
+   * whether the page has loaded in it. With no run: nothing, and it hasn't.
+   */
+  onSaid: (
+    path: string,
+    lines: readonly SaidLine[],
+    ran: boolean,
+    files: FileSet,
+  ) => void;
+  /** How many mistakes are listed with the page. */
+  onMistakes: (count: number) => void;
   onVisits: (change: (visits: Visits) => Visits) => void;
   onRun: () => void;
   /** Says if there is a page to print, and not a notice in its place. */
@@ -223,23 +299,89 @@ export function PagePanel({
   const addNews = (change: (news: News) => Partial<News>) =>
     setNews((last) => {
       const now =
-        last?.from === from ? last : { from, lines: [], isStuck: false };
+        last?.from === from
+          ? last
+          : {
+              from,
+              lines: [],
+              shown: [],
+              isStuck: false,
+              ran: false,
+              alerts: [],
+            };
       return { ...now, ...change(now) };
     });
+  const [picked, setSize] = useState<PageSize>("wide");
+  const size = sizes ? picked : undefined;
   const looks =
     lesson && page !== null
-      ? lessonLooks(lesson, page).map((each) => each.look)
+      ? lessonLooks(lesson, page, size).map((each) => each.look)
       : [];
+
+  // What the browser has said of each style. It doesn't change its mind.
+  const [answers, setAnswers] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const known = useMemo<Known>(
+    () => (name, value) => answers.get(`${name}\n${value}`),
+    [answers],
+  );
+  const sheets = useSheets(shown, page);
+  const asks = useMemo(
+    () => cssAsks(sheets.map((each) => each.sheet)),
+    [sheets],
+  );
+  const tellRules = useRef(onRules);
+  useEffect(() => {
+    tellRules.current = onRules;
+  });
+  useEffect(() => {
+    if (page !== null)
+      tellRules.current(
+        page,
+        sheets.map((each) => each.sheet),
+        known,
+      );
+  }, [page, sheets, known]);
+  // A mistake is told once the typing has stopped for a while, and is gone
+  // as soon as it is put right.
+  const calm = useSheets(useSettled(shown, TELL_AFTER), page);
+  const told = useMemo(() => {
+    const now = new Set(
+      toldOf(sheets, known).map(
+        (one) => `${one.path} ${one.line} ${one.words}`,
+      ),
+    );
+    return toldOf(calm, known).filter((one) =>
+      now.has(`${one.path} ${one.line} ${one.words}`),
+    );
+  }, [calm, sheets, known]);
   const isTooMany = useTooMany();
 
   const onNews = (says: PageNews) => {
     if (says.kind === "said")
-      addNews(({ lines }) => ({ lines: addLines(lines, says.lines) }));
+      addNews(({ lines, shown }) => ({
+        lines: addLines(lines, says.lines),
+        shown: addLines(shown, says.lines),
+      }));
     else if (says.kind === "stuck") addNews(() => ({ isStuck: says.is }));
+    else if (says.kind === "ran") addNews(() => ({ ran: true }));
+    else if (says.kind === "alert")
+      addNews(({ alerts }) => ({
+        alerts: [...alerts, says.words].slice(-MOST_ALERTS),
+      }));
     else if (says.kind === "left") setGone({ from, html });
     else if (says.kind === "look") {
-      if (page !== null) onLook(page, says.facts);
-    }
+      if (page !== null) onLook(page, says.facts, shown, size);
+    } else if (says.kind === "knows")
+      setAnswers((last) => {
+        const next = new Map(last);
+        says.asks.forEach(([name, value], at) => {
+          const answer = says.known[at];
+          if (answer) next.set(`${name}\n${value}`, answer);
+        });
+        return next;
+      });
     // Its scripts could go back and forth between two pages forever.
     else if (isTooMany())
       onVisits((now) =>
@@ -250,10 +392,28 @@ export function PagePanel({
       );
     else if (says.kind === "link")
       onVisits((now) => followLink(now, set, says.address));
-    else if (says.kind === "form") onVisits((now) => sendForm(now, set, says));
-    else
+    else if (says.kind === "form") {
+      if (page !== null) onSent(page, says);
+      onVisits((now) => sendForm(now, set, says));
+    } else
       onVisits((now) => (says.steps ? goBy(now, says.steps) : loadAgain(now)));
   };
+  const lines = news?.lines ?? NO_LINES;
+  const listed = news?.shown ?? NO_LINES;
+  const ran = run !== 0 && (news?.ran ?? false);
+  const tellSaid = useRef(onSaid);
+  useEffect(() => {
+    tellSaid.current = onSaid;
+  });
+  useEffect(() => {
+    if (page !== null)
+      tellSaid.current(page, run ? lines : NO_LINES, ran, shown);
+  }, [page, run, lines, ran, shown]);
+  const mistakes =
+    listed.filter((one) => one.how === "mistake").length +
+    told.length +
+    missing.length;
+  useEffect(() => onMistakes(mistakes), [mistakes, onMistakes]);
   const hasPage = page !== null && !isGone;
   useEffect(() => onHasPage(hasPage), [hasPage, onHasPage]);
   const pageRef = useRef<PageHandle>(null);
@@ -291,72 +451,130 @@ export function PagePanel({
 
   return (
     <>
+      {sizes ? (
+        <div className="splat-code-sizes" role="group" aria-label="Screen size">
+          {(Object.keys(SIZES) as PageSize[]).map((each) => (
+            <Button
+              key={each}
+              pressed={size === each}
+              onClick={() => setSize(each)}
+            >
+              {SIZES[each]}
+            </Button>
+          ))}
+        </div>
+      ) : null}
       <PretendBrowser
         {...barOf(shown, visit)}
         onBack={step(-1)}
         onForward={step(1)}
         onReload={() => onVisits(loadAgain)}
       >
-        {visit === null ? (
-          <p className="splat-code-empty">
-            Open a file that ends in .html to see it here.
-          </p>
-        ) : visit.kind === "real-site" ? (
-          <Notice
-            key={visit.load}
-            title="This browser stays on your own pages."
-          >
-            {visit.by === "link"
-              ? `On the real web, that link would go to ${new URL(visit.address).host}.`
-              : `On the real web, that form would go to ${new URL(visit.address).host}. Nothing was sent.`}
-          </Notice>
-        ) : page === null ? (
-          <Notice key={visit.load} title="Page not found">
-            {missingWords(shown, visit.path)}
-          </Notice>
-        ) : isGone ? (
-          <Notice
-            key={visit.load}
-            title="This browser stays on your own pages."
-          >
-            Load the page again to see it.
-          </Notice>
-        ) : (
-          <PageView
-            ref={pageRef}
-            load={visit.load}
-            turn={visit.turn}
-            part={visit.part}
-            run={run}
-            html={html}
-            pictures={addresses}
-            site={{ page: visit.path, pictures: joined.pictures }}
-            looks={looks}
-            onNews={onNews}
-          />
-        )}
+        <Split
+          page={
+            visit === null ? (
+              <p className="splat-code-empty">
+                Open a file that ends in .html to see it here.
+              </p>
+            ) : visit.kind === "real-site" ? (
+              <Notice
+                key={visit.load}
+                title="This browser stays on your own pages."
+              >
+                {visit.by === "link"
+                  ? `On the real web, that link would go to ${new URL(visit.address).host}.`
+                  : `On the real web, that form would go to ${new URL(visit.address).host}. Nothing was sent.`}
+              </Notice>
+            ) : page === null ? (
+              <Notice key={visit.load} title="Page not found">
+                {missingWords(shown, visit.path)}
+              </Notice>
+            ) : isGone ? (
+              <Notice
+                key={visit.load}
+                title="This browser stays on your own pages."
+              >
+                Load the page again to see it.
+              </Notice>
+            ) : (
+              <PageView
+                ref={pageRef}
+                load={visit.load}
+                turn={visit.turn}
+                part={visit.part}
+                run={run}
+                html={html}
+                pictures={addresses}
+                site={{ page: visit.path, pictures: joined.pictures }}
+                looks={looks}
+                asks={asks}
+                size={size}
+                onNews={onNews}
+              />
+            )
+          }
+          tools={
+            <Said
+              lines={listed}
+              state={run === 0 ? "still" : news?.isStuck ? "stuck" : "running"}
+              hasPage={page !== null}
+              hasScripts={hasScripts}
+              stuckBefore={stuckBefore}
+              onRun={onRun}
+              onStop={() =>
+                onVisits((now) =>
+                  endRun(
+                    now,
+                    "The script is stopped. Look for a loop that never ends, then press Run.",
+                  ),
+                )
+              }
+              onClear={() => addNews(() => ({ shown: [] }))}
+            />
+          }
+        />
       </PretendBrowser>
+      {news?.alerts.length ? (
+        <div
+          className="splat-code-alert"
+          role="alertdialog"
+          aria-label="The page says"
+        >
+          <strong>The page says</strong>
+          <p>{news.alerts[0]}</p>
+          <Button
+            look="main"
+            onClick={() =>
+              addNews(({ alerts }) => ({ alerts: alerts.slice(1) }))
+            }
+          >
+            OK
+          </Button>
+        </div>
+      ) : null}
       <Says>
         {visits.note ||
           (paper.from === from && paper.words) ||
           (file?.sent && <Got {...file.sent} />)}
       </Says>
-      {page !== null && (hasScripts || run || stuckBefore !== null) ? (
-        <Said
-          lines={news?.lines ?? NO_LINES}
-          state={run === 0 ? "still" : news?.isStuck ? "stuck" : "running"}
-          hasScripts={hasScripts}
-          stuckBefore={stuckBefore}
-          onRun={onRun}
-          onStop={() =>
-            onVisits((now) =>
-              endRun(
-                now,
-                "The script is stopped. Look for a loop that never ends, then press Run.",
-              ),
-            )
-          }
-        />
+      {told.length ? (
+        <div
+          className="splat-code-missing"
+          role="list"
+          aria-label="Mistakes in the stylesheet"
+        >
+          {told.slice(0, MOST_TOLD).map(({ path, line, words }) => (
+            <div key={`${path} ${line} ${words}`} role="listitem">
+              <strong>
+                {path.split("/").at(-1)}, line {line}.
+              </strong>{" "}
+              {words}
+            </div>
+          ))}
+          {told.length > MOST_TOLD ? (
+            <div role="listitem">And {told.length - MOST_TOLD} more.</div>
+          ) : null}
+        </div>
       ) : null}
       {missing.length ? (
         <div

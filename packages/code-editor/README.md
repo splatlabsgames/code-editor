@@ -54,8 +54,8 @@ export default function FirstLesson() {
 ```
 
 The editor is as wide as the room you give it. With 900 pixels or more it has
-three columns. On a phone it shows the files, the code or the page, one at a
-time.
+three columns. What to do in a lesson is in a drawer over the files. On a phone
+it shows the files, the code or the page, one at a time.
 
 | Prop       | What it is                                                                                      |
 | ---------- | ----------------------------------------------------------------------------------------------- |
@@ -65,6 +65,7 @@ time.
 | `lesson`   | What to do, and the goals. Without one, it is free play.                                        |
 | `about`    | What to do, in place of the lesson's own words, or with no lesson.                              |
 | `open`     | With no lesson, the path of the file to open first.                                             |
+| `sizes`    | **Phone** and **Wide** buttons on the pretend browser. A lesson can ask for them too.           |
 | `canPrint` | `false` leaves **Print** out, for a place where nothing can print.                              |
 | `onRun`    | Called at **Run**, just before the scripts start: the time to save.                             |
 | `bar`      | Your own words and buttons for the bar under the editor: whether the files are saved, say.      |
@@ -112,23 +113,105 @@ export default function NightSky() {
 }
 ```
 
-| Goal      | Reached when                                                                       |
-| --------- | ---------------------------------------------------------------------------------- |
-| `file`    | There is a file at `path`.                                                         |
-| `tag`     | The page has this `tag`, with this `text` if you give one, `inside` another tag.   |
-| `link`    | A link goes `to` a file that is there.                                             |
-| `picture` | A picture shows, and its `alt` says something.                                     |
-| `style`   | The first thing that fits `on` has this `style`. With no `value`, any from a rule. |
-| `press`   | After the child presses `press`, what fits `on` says `text`, and didn't before.    |
+| Goal       | Reached when                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------- |
+| `file`     | There is a file at `path`.                                                                          |
+| `tag`      | The page has this `tag`. More can be asked of it, below.                                            |
+| `link`     | A link goes `to` a file that is there. It can have to be `inside` a tag.                            |
+| `picture`  | A picture shows, and its `alt` says something. `count` asks for more than one.                      |
+| `closed`   | Every tag is closed, in the right order. A browser forgives this, and hides it.                     |
+| `doctype`  | The page starts with `<!doctype html>`.                                                             |
+| `style`    | The first thing that fits `on` has this `style`. With no `value`, any from a rule.                  |
+| `press`    | After the child presses `press`, what fits `on` says `text`, and didn't before. Or more, below.     |
+| `made`     | A script made it so: there are `count` of `on`, or it says `text`, or has `class`.                  |
+| `alone`    | What fits `on` changes with nothing pressed, as a timer changes it.                                 |
+| `said`     | A script said this with `console.log`: `text`, a `shape`, or so many `lines`.                       |
+| `clean`    | The page's scripts ran, and told of no mistake.                                                     |
+| `script`   | A script `has` a part in it: a `loop`, a `function`, a `list`. It is read, not run.                 |
+| `sent`     | The child sent a form with something in the box called `name`.                                      |
+| `row`      | The things that fit `on` are side by side. `gap`: with room between. `same`: as wide as each other. |
+| `contrast` | The words of what fits `on` can be read on what is behind them.                                     |
+| `fits`     | Nothing hangs out of the side of the page.                                                          |
+| `rule`     | A stylesheet has a rule for `on`, and a line of it works.                                           |
+| `works`    | Every line of the page's stylesheets works, and there is one at least.                              |
+
+A `tag` can have to say some `text`, or anything at all (`text: true`). It can
+have to be `inside` one tag and `outside` another, and to have settings:
+`with: { lang: "en", id: true }`, where `true` is any value. `count` asks for
+that many. A `sent` form can have to open the page `to`, with a `method`.
 
 `style` and `press` are asked of the page as the browser drew it, so `#ff6347`
 is as good as `tomato`. They are checked while their page shows. `GOAL_STYLES`
 lists the styles. Capitals and extra spaces in `text` don't count. A goal is
-about the file the lesson opens on, unless it names another `page`. Each goal
-has words of its own, or yours in `says`.
+about the file the lesson opens on (or `index.html`, if that is a stylesheet
+or a script), unless it names another `page`. Each goal
+has words of its own, or yours in `says`. `needsBrowser` says whether a goal is
+one that a test can't check from the files alone.
+
+A `style` can be asked of every match (`all: true`, and `count` for how many
+there have to be), and a size can have to be so many pixels or more (`least`).
+`row`, `contrast` and `fits` are asked of the drawn page too. `contrast` is the
+usual rule for web pages: `READABLE`, 4.5 to 1, with `contrastOf` to work it
+out. It is for plain colors, and says no to words on a picture.
+
+`rule` and `works` are read from the stylesheets that the page links to, and
+the browser is asked which lines it understands. So they can ask what the drawn
+page can't show: `{ goal: "rule", on: ":hover" }` is any rule for a hover,
+`on: "a:hover"` is that one, and `inside` is one of `RULE_PLACES`: `print`,
+`screen` (a rule for one width of screen) or `less-motion`. A `style` there
+counts its parts too: `padding` is reached by `padding-left`.
+
+A lesson with `sizes: true` has **Phone** and **Wide** buttons. The page is
+drawn as wide as one or the other (`PAGE_SIZES`), and made smaller to fit. A
+drawn goal with `size: "phone"` is looked at only while **Phone** is pressed.
+It keeps its mark under **Wide** until the lesson's files change: then it has
+to be looked at again.
+
+### Goals for scripts
+
+These are about what happens in a run, so a mark on one is good for the script
+it was seen with. Change the script, and it has to be run again (`runGoals`
+lists them).
+
+A `press` can ask for one of five things. Words: `text`, or a `shape` (a
+regular expression, for words that aren't the same each time). A count:
+`counts: 3` is reached when a number in `on` goes up by one at each of three
+presses. A class: `class: "lit"`, and with `toggles: true` the next press takes
+it off again. A move: `moves: true`. And words can depend on what the child
+typed in a box first: `typed: { box: "#guess", is: "3" }`, or `not: "cluck"`
+(anything else), or `empty: true`. The child does the typing and the pressing,
+so a lesson with three of these makes them try all three.
+
+`made` is for what a script puts in the page. `on` is a tag, an id or a class
+(`li`, `#answer`, `.egg`, `p.egg`). The page's file is read too, and it must
+not say the same: ten eggs typed in the HTML are not ten eggs made by a loop.
+
+`alone` is reached when the words of `on` have changed twice with no press and
+no key just before (`times` for another number). `down: true` asks for a number
+that goes down, and `text` for words it comes to say.
+
+`said` looks at the lines of `console.log` in the run: one that is `text` (the
+whole line), one of a `shape`, or `lines: 3` for three or more. `goalsSaid`
+works them out, as `goalsSeen` does for the drawn page.
+
+`script` reads a file (`file`, or `script.js`) with `scriptHas`. `has` is one
+of `loop`, `function`, `list`, `if`, `else`, `let`, `const`, `sum` (two things
+added with `+`) or `call`. A `function`, `let`, `const` or `call` can have a
+`name`.
 
 `lessonProblems` says what is wrong with a lesson, in sentences.
 `LESSON_EXAMPLES` has three to start from.
+
+## Mistakes in a stylesheet
+
+A browser says nothing about a mistake in CSS. It skips the line, or the whole
+rule. So the editor says it, under the page, two seconds after the typing
+stops: "style.css, line 4. The browser doesn't know a style called "colour". In
+CSS it is spelled "color"." A missing `;`, `:`, `{` or `}` is found too, and
+the rule that swallowed the one after it. There is nothing to turn on.
+
+In the engine, `readCss` reads a stylesheet, `cssAsks` lists what to ask the
+browser (`frameKnows`), and `cssMistakes` gives the mistakes with their lines.
 
 ## Keeping the files yourself
 
@@ -207,6 +290,29 @@ console.log(lesson.goals!.map(goalWords));
 if (start.ok) console.log(lessonGoals(lesson, start.set)); // [false, false, false]
 ```
 
+## What a script says, and gets wrong
+
+Under the page, in the pretend browser, is a console like a browser's own: a
+**Console** tab, a count of the errors and warnings, and a button that clears
+it. It lists what the page's scripts said with `console.log`, and their
+mistakes, each with its file and line. Drag the bar between the page and the
+console to give one of them more room.
+
+- **A mistake is in a child's words first:** "script.js, line 2: There is
+  nothing called scor. Is it spelled right?" The browser's own words come after
+  it, smaller. `plainMistake` has the words, for what Chrome, Safari and Firefox
+  say of the mistakes a beginner makes. Firefox's are from its documentation,
+  and haven't been tried in it.
+- **A loop that never ends is stopped.** Before a script runs, `guardLoops`
+  puts a call at the start of each loop, without moving a line. A loop that goes
+  on for a second with no rest is stopped, and the list says which line it is
+  on. One that puts 5,000 things on the page is stopped sooner,
+  before the page is too full to draw. So is every loop after it, until the next **Run**. A loop that is only
+  long, such as three million turns of a sum, is left alone.
+- **`alert` shows a box of the editor's own,** under the page, and the script
+  goes on. `prompt` and `confirm` give `null` and `false`, and the list says to
+  use a typing box on the page.
+
 ## The closed frame
 
 A child's page is in a frame with `sandbox`, inside another one, with a rule
@@ -217,9 +323,10 @@ that lets nothing load but its own files and your pictures.
 - **Nothing in it goes on the network,** with one gap: in Chrome and Safari,
   `<link rel="preconnect">` can open a connection to another site. Nothing can be
   sent or read on it, but that site sees that somebody knocked.
-- **A script that never ends** can be stopped in Chrome. In Firefox and Safari it
-  freezes the tab. The files are kept before each run, and the script waits for
-  **Run** the next time.
+- **A script that never ends** is stopped by the editor, if a loop is what
+  doesn't end (above). One that gets past that can be stopped in Chrome. In
+  Firefox and Safari it freezes the tab. The files are kept before each run,
+  and the script waits for **Run** the next time.
 - **A goal is for learning, not for keeping score.** A script in the page could
   say that a goal is reached. Don't give away anything of worth for one.
 - **If your site has a Content-Security-Policy,** it holds inside the frame too.

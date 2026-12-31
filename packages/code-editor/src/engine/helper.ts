@@ -10,11 +10,33 @@
  *
  * The editor is two windows up: the page is in a frame inside a frame.
  */
+import { SCRIPT_START, TURN } from "./names";
+
+/** A loop may go on for this long with no rest, in milliseconds. */
+export const LONGEST_LOOP = 1_000;
+
+/**
+ * And it may put this many things on the page with no rest. A loop that never
+ * ends fills the page in far less than a second, and a page that full takes
+ * the browser many seconds to draw.
+ */
+export const MOST_ADDED = 5_000;
+
+/** What is said of a loop that went on for longer. */
+export const NEVER_ENDS =
+  "This loop never ends, so the script is stopped. Look at what would make it stop.";
+
+/** What is said to a script that asks for a box of the browser's own. */
+export const noBoxWords = (name: string) =>
+  `${name}() can't open a box here. Put a typing box on your page with <input>, and read what is typed in it.`;
+
 export const HELPER = `(() => {
   const editor = parent.parent;
   const post = editor.postMessage.bind(editor);
   const show = window.print.bind(window);
   const { stringify } = JSON;
+  const supports = CSS.supports.bind(CSS);
+  const later = setTimeout.bind(window);
   const say = (kind, words) => post({ splatFrame: ID, kind, words }, "*");
 
   // The page is its maker's: no trace of the rule or of this script is left
@@ -168,10 +190,82 @@ export const HELPER = `(() => {
     };
   }
   console.clear = () => tell("clear", "");
-  addEventListener("error", ({ message, filename, lineno }) => {
+
+  // A loop that never ends. Each loop of the page's scripts calls this at
+  // every turn. A script gives the page a rest when it has nothing to do, and
+  // the message that is sent here comes at that rest: so the turns that are
+  // counted are the ones since the last rest. Too long with no rest, and the
+  // loop is stopped, and every loop after it: the script is over.
+  const STOPPED = { toString: () => "The script is stopped." };
+  const rest = new MessageChannel();
+  let resting = true;
+  let turns = 0;
+  let since = 0;
+  let added = 0;
+  let isStopped = false;
+  // What is thrown to stop a loop is not a mistake of its own.
+  let quiet = false;
+  rest.port1.onmessage = () => {
+    resting = true;
+    quiet = false;
+  };
+  const stop = () => {
+    quiet = true;
+    rest.port2.postMessage(0);
+    throw STOPPED;
+  };
+  Object.defineProperty(window, TURN, {
+    value: (file, line) => {
+      if (isStopped) stop();
+      if (resting) {
+        resting = false;
+        turns = 0;
+        added = 0;
+        since = clock();
+        rest.port2.postMessage(0);
+      }
+      if (added < CROWD && (++turns & 63 || clock() - since < LONGEST)) return;
+      isStopped = true;
+      tell("mistake", NEVER, START + encodeURIComponent(String(file)) + ",", line);
+      sendLines();
+      stop();
+    },
+  });
+
+  // What a loop puts on the page is counted, turn or no turn.
+  const counted = (kind, name) => {
+    const real = kind.prototype[name];
+    kind.prototype[name] = function (...things) {
+      if (!resting) added += name === "insertBefore" ? 1 : things.length;
+      return real.apply(this, things);
+    };
+  };
+  for (const name of ["appendChild", "insertBefore"]) counted(Node, name);
+  for (const name of ["append", "prepend", "before", "after"]) counted(Element, name);
+
+  addEventListener("error", (event) => {
+    const { message, filename, lineno, error } = event;
+    // The browser's own list has no need of it either.
+    if (quiet || error === STOPPED) return event.preventDefault();
     tell("mistake", String(message).replace(/^Uncaught /, ""), filename, lineno);
   });
-  addEventListener("unhandledrejection", ({ reason }) => tellValues("mistake", [reason]));
+  addEventListener("unhandledrejection", (event) => {
+    if (event.reason === STOPPED) event.preventDefault();
+    else tellValues("mistake", [event.reason]);
+  });
+
+  // A closed frame may not open a box of the browser's own. The editor shows
+  // what an alert says in a box of its own, and the script goes on. The other
+  // two would need an answer before the script goes on, and there is none.
+  window.alert = (words) => say("alert", words === undefined ? "" : asWords(words));
+  window.prompt = () => {
+    tell("warn", NO_PROMPT);
+    return null;
+  };
+  window.confirm = () => {
+    tell("warn", NO_CONFIRM);
+    return false;
+  };
 
   // How far down the page is, so that the next copy of it opens there too.
   let scrolled = 0;
@@ -271,12 +365,19 @@ export const HELPER = `(() => {
     }
   };
 
+  // Twenty of a thing are enough to say what all of them are like.
+  const every = (on) => {
+    try {
+      return [...document.querySelectorAll(on)].slice(0, 20);
+    } catch {
+      return [];
+    }
+  };
+
   // What a style is, what it would be if the page had no rule for it, and
   // what the wanted one comes to. Browsers write "tomato" as three numbers,
   // so a second one beside it says how this browser writes it.
-  const styleFacts = ({ on, style, value }) => {
-    const found = first(on);
-    if (!found) return [];
+  const styleOf = (found, { style, value }) => {
     const is = getComputedStyle(found).getPropertyValue(style);
     const other = found.cloneNode(false);
     other.removeAttribute("name");
@@ -289,18 +390,133 @@ export const HELPER = `(() => {
     other.remove();
     return [is, plain, wanted];
   };
+  // For each one that was found, on a line of its own.
+  const styleFacts = (look) => {
+    const found = every(look.on).slice(0, look.all ? 20 : 1);
+    const all = found.map((one) => styleOf(one, look));
+    return found.length ? [0, 1, 2].map((at) => all.map((one) => one[at]).join("\\n")) : [];
+  };
 
-  // The words before, the words now, and whether the button was pressed.
+  // Where each one is drawn: its left, top, right and bottom.
+  const boxFacts = ({ on }) => [
+    every(on).map((one) => {
+      const { left, top, right, bottom } = one.getBoundingClientRect();
+      return [left, top, right, bottom].map((part) => Math.round(part * 10) / 10).join(" ");
+    }).join("\\n"),
+  ];
+
+  // The color of some letters, and the color that shows behind them: the
+  // nearest one around them that isn't clear, or the browser's own white.
+  const colorFacts = ({ on }) => {
+    const found = first(on);
+    if (!found) return [];
+    let behind = "rgb(255, 255, 255)";
+    for (let at = found; at; at = at.parentElement) {
+      const { backgroundColor, backgroundImage } = getComputedStyle(at);
+      if (backgroundImage !== "none") return [getComputedStyle(found).color, "picture"];
+      if (!/^transparent$|^rgba\\(.*,\\s*0\\)$/.test(backgroundColor)) {
+        behind = backgroundColor;
+        break;
+      }
+    }
+    return [getComputedStyle(found).color, behind];
+  };
+
+  // How wide the page is, and how wide all that is in it.
+  const fitFacts = () => [
+    String(document.documentElement.clientWidth),
+    String(document.documentElement.scrollWidth),
+  ];
+
+  // Which of these styles the browser understands.
+  const knows = (asks) => {
+    if (!Array.isArray(asks)) return;
+    say("knows", asks.slice(0, 1000).map((one) => {
+      try {
+        const [name, value] = one;
+        if (String(name).startsWith("--")) return "y";
+        if (!supports(String(name), "inherit")) return "n";
+        return supports(String(name), String(value)) ? "y" : "v";
+      } catch {
+        return "y";
+      }
+    }).join(""));
+  };
+
+  // What a look at a press is about: whether a thing has a class, where it
+  // is, or the words in it.
+  const stateOf = ({ on, klass, place }) => {
+    const found = first(on);
+    if (!found) return "";
+    if (klass) return found.classList.contains(klass) ? "yes" : "";
+    if (!place) return String(found.innerText ?? found.textContent ?? "");
+    const { left, top } = found.getBoundingClientRect();
+    return Math.round(left + scrollX) + " " + Math.round(top + scrollY);
+  };
+  // The last eight are enough to say what happened.
+  const keep = (list, one) => {
+    list.push(one);
+    if (list.length > 8) list.shift();
+  };
+
+  // That before, that now, whether the button was pressed, and after each
+  // press: what was typed in the box, if one was asked about, and that then.
   let looks = [];
   let before = [];
+  let past = [];
   const pressed = new Set();
-  const wordsIn = (on) => first(on)?.innerText ?? "";
-  const pressFacts = ({ on }, at) => [before[at], wordsIn(on), pressed.has(at) ? "yes" : ""];
+  const pressFacts = (one, at) =>
+    [before[at], stateOf(one), pressed.has(at) ? "yes" : "", stringify(past[at])];
+
+  // The words of a thing each time they changed, and no press or key did
+  // it: what a timer did. What a press changes is there once the page's own
+  // scripts have heard of the press, and is taken as it is then.
+  let last = [];
+  let touching = false;
+  const aloneFacts = (one, at) => {
+    const now = stateOf(one);
+    if (!touching && now !== last[at]) {
+      last[at] = now;
+      keep(past[at], now.slice(0, 60));
+    }
+    return [stringify(past[at])];
+  };
+  const touched = () => {
+    if (touching) return;
+    touching = true;
+    later(() => {
+      touching = false;
+      looks.forEach((one, at) => {
+        if (one.alone) last[at] = stateOf(one);
+      });
+    });
+  };
+
+  // How many of a thing there are, the words of the first, and its class.
+  const countOf = (on) => {
+    try {
+      return document.querySelectorAll(on).length;
+    } catch {
+      return 0;
+    }
+  };
+  const madeFacts = (one) =>
+    [String(countOf(one.on)), stateOf({ on: one.on }), stateOf(one)];
+
+  const factsOf = (one, at) => {
+    if (one.press) return pressFacts(one, at);
+    if (one.alone) return aloneFacts(one, at);
+    if (one.made) return madeFacts(one);
+    if (one.boxes) return boxFacts(one);
+    if (one.colors) return colorFacts(one);
+    if (one.fits) return fitFacts();
+    return styleFacts(one);
+  };
 
   let soon = 0;
   const look = () => {
     soon = 0;
-    say("look", stringify(looks.map((one, at) => (one.press ? pressFacts(one, at) : styleFacts(one)))));
+    say("look", stringify(looks.map(factsOf)));
     // Looking changes the page for a moment. That is not news.
     changes.takeRecords();
   };
@@ -310,17 +526,33 @@ export const HELPER = `(() => {
   const changes = new MutationObserver(lookSoon);
   const startLooking = (asked) => {
     looks = asked;
-    before = looks.map(({ on }) => wordsIn(on));
+    before = looks.map(stateOf);
+    last = [...before];
+    past = looks.map(() => []);
     pressed.clear();
     changes.observe(document, { attributes: true, characterData: true, childList: true, subtree: true });
     look();
   };
   addEventListener("click", ({ target }) => {
-    looks.forEach(({ press }, at) => {
-      if (press && first(press)?.contains(target)) pressed.add(at);
+    touched();
+    looks.forEach((one, at) => {
+      if (!one.press || !first(one.press)?.contains(target)) return;
+      pressed.add(at);
+      // The box as it is now: the page's script may empty it.
+      const typed = one.typed ? String(first(one.typed)?.value ?? "").slice(0, 20) : "";
+      const steps = past[at];
+      later(() => {
+        keep(steps, [typed, stateOf(one).slice(0, 50)]);
+        lookSoon();
+      });
     });
     if (looks.length) lookSoon();
   }, true);
+  addEventListener("keydown", touched, true);
+  // A page that is given more room, or less, is drawn another way.
+  addEventListener("resize", () => {
+    if (looks.length) lookSoon();
+  });
 
   addEventListener("message", (event) => {
     if (event.source !== editor || event.data?.splatFrame !== ID) return;
@@ -328,10 +560,18 @@ export const HELPER = `(() => {
     if (event.data.ask === "copy") say("copy", copyPage());
     if (event.data.ask === "print") void printPage();
     if (event.data.ask === "look") startLooking(event.data.looks);
+    if (event.data.ask === "knows") knows(event.data.asks);
     if (event.data.ask === "part") goToPart(event.data.part);
     if (event.data.ask === "scroll") scrollTo({ top: event.data.top, behavior: "instant" });
   });
-})();`;
+})();`
+  .replaceAll("TURN", JSON.stringify(TURN))
+  .replaceAll("LONGEST", String(LONGEST_LOOP))
+  .replaceAll("CROWD", String(MOST_ADDED))
+  .replaceAll("NEVER", JSON.stringify(NEVER_ENDS))
+  .replaceAll("START", JSON.stringify(SCRIPT_START))
+  .replaceAll("NO_PROMPT", JSON.stringify(noBoxWords("prompt")))
+  .replaceAll("NO_CONFIRM", JSON.stringify(noBoxWords("confirm")));
 
 /**
  * The script of the frame around the page. When the page tries to go to

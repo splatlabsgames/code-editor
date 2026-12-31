@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { closedFrame, readFrameSays, type FrameMode } from "../src/engine";
+import {
+  closedFrame,
+  frameKnows,
+  readFrameSays,
+  type FrameMode,
+} from "../src/engine";
 
 const ID = "frame-one";
 const CODE = "code-for-one";
@@ -131,14 +136,14 @@ test("what a page says is words, and not too many", () => {
   const look = says(
     "look",
     JSON.stringify([
-      [long, 4, "yes", "more"],
+      [long, 4, "yes", "more", "too many"],
       "no",
       ...Array.from({ length: 100 }, () => []),
     ]),
   );
   assert.ok(look?.kind === "look");
   assert.equal(look.facts.length, 50);
-  assert.deepEqual(look.facts[0], ["x".repeat(1_000), "", "yes"]);
+  assert.deepEqual(look.facts[0], ["x".repeat(1_000), "", "yes", "more"]);
   assert.deepEqual(look.facts[1], []);
   assert.equal(says("copy", "x".repeat(4_000_001)), null);
   const file = "data:text/javascript;charset=utf-8;file=pets%2Fa.js,x";
@@ -162,4 +167,21 @@ test("what a page says is words, and not too many", () => {
   ]);
   assert.equal(says("said", "{}"), null);
   assert.equal(says("said", "["), null);
+});
+
+test("the browser's word on styles is a letter for each, and nothing else", () => {
+  const says = (words: string) =>
+    readFrameSays(
+      { splatFrame: "frame-one", kind: "knows", words },
+      "frame-one",
+    );
+  assert.deepEqual(says("ynvy"), { kind: "knows", known: "ynvy" });
+  assert.deepEqual(says(""), { kind: "knows", known: "" });
+  assert.equal(says("yes"), null);
+  assert.equal(says("y".repeat(1001)), null);
+  assert.deepEqual(frameKnows("frame-one", [["color", "navy"]]), {
+    splatFrame: "frame-one",
+    ask: "knows",
+    asks: [["color", "navy"]],
+  });
 });

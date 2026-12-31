@@ -5,6 +5,64 @@ version starts with `0.`, any release may change the API.
 
 ## Unreleased
 
+How it looks:
+
+- **A console.** What a page's scripts say is in a pretend developer console,
+  under the page in the pretend browser: a **Console** tab, a count of the
+  errors and the warnings, and a button that clears the list. Every page has
+  it. The bar between the page and the console is dragged, or moved with the
+  arrow keys, to give one of them more room.
+- What to do in a lesson is in a drawer over the files, and can be shut. In
+  three columns, the files' drawer is as tall as the code and the page.
+- The line under the code box about the Tab key is for screen readers only.
+
+For scripts:
+
+- **A loop that never ends is stopped**, after a second, in every browser, and
+  the list under the page says which line it is on (`guardLoops`). Before, it
+  froze the tab in Firefox and Safari. A loop that fills the page is stopped
+  after 5,000 things, since a fuller page takes many seconds to draw.
+- **A script's mistake is told in plain words**, with the browser's own after
+  them (`plainMistake`).
+- **`alert` shows a box of the editor's own.** `prompt` and `confirm` say to
+  use a typing box on the page. Before, all three did nothing.
+- New goals: `said` (a script said this with `console.log`), `clean` (it ran
+  with no mistakes), `made` (a script put this in the page, and the file
+  didn't), `alone` (the page changes with nothing pressed) and `script` (the
+  script has a loop, a function, a list: `scriptHas`).
+- `press` can ask for words of a `shape`, a number that `counts` up, a `class`
+  that is put on (and `toggles` off), a thing that `moves`, and words for what
+  was `typed` in a box.
+- A mark on a goal about a run is taken off when the script is changed
+  (`runGoals`). Before, a `press` kept its mark whatever was typed after.
+- On a phone, the **Page** button counts the mistakes that are listed there.
+
+More goals for a lesson, for pages of HTML:
+
+- `tag` can ask for any words (`text: true`), for settings (`with`), for how
+  many (`count`), and that a tag is not inside another (`outside`).
+- `link` can ask for one `inside` a tag, and `picture` for how many.
+- `closed`: every tag is closed, in the right order.
+- `doctype`: the page starts with `<!doctype html>`.
+- `sent`: the child sent a form, and the server got something by this name.
+- `needsBrowser` says which goals a test can't check from the files.
+
+For stylesheets:
+
+- **Mistakes in a stylesheet are told**, under the page, in plain words with
+  the line: a missing `;`, `:`, `{` or `}`, and a style or a value that the
+  browser doesn't know. `readCss`, `cssAsks` and `cssMistakes` do it.
+- **`sizes`**, on the editor or a lesson: **Phone** and **Wide** buttons, which
+  draw the page 375 or 900 pixels wide (`PAGE_SIZES`) and fit it in.
+- New goals: `rule` (the stylesheet has a rule for this, also for `:hover`,
+  `@media print`, a width of screen or less motion), `works` (every line
+  works), `row` (these are side by side), `contrast` (the words can be read)
+  and `fits` (nothing hangs out of the side).
+- `style` knows `font-weight`, `text-align`, `line-height`, `border-radius`,
+  `display` and `gap`, and can ask for every match (`all`, `count`) and for a
+  size of so many pixels or more (`least`). A drawn goal can be for one `size`.
+- The page looks again when its room changes.
+
 ## 0.1.1 (2026-12-30)
 
 The first release made from GitHub. The code is the same as 0.1.0's.

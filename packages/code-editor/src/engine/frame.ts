@@ -146,7 +146,23 @@ export function frameAsk(id: string, ask: "copy" | "print" | "here") {
  * a rule in CSS would say, and mean the first that fits.
  */
 export type Look =
-  { on: string; style: string; value: string } | { on: string; press: string };
+  /** A style: what it is, what it is with no rule, what `value` comes to. */
+  | { on: string; style: string; value: string; all?: true }
+  /**
+   * After each press on `press`: the words of `on`, or whether it has the
+   * class `klass`, or where it is. And what was typed in `typed` then.
+   */
+  | { on: string; press: string; klass?: string; place?: true; typed?: string }
+  /** The words of this each time they changed, and nothing was pressed. */
+  | { on: string; alone: true }
+  /** How many there are, the first one's words, and if it has `klass`. */
+  | { on: string; made: true; klass?: string }
+  /** Where each of these is drawn. */
+  | { on: string; boxes: true }
+  /** The color of the first one's letters, and of what is behind them. */
+  | { on: string; colors: true }
+  /** How wide the page is, and how wide what is in it. */
+  | { fits: true };
 
 /**
  * What to post to a page to look at these. The answer comes at once, and
@@ -154,6 +170,14 @@ export type Look =
  */
 export function frameLook(id: string, looks: readonly Look[]) {
   return { splatFrame: id, ask: "look", looks };
+}
+
+/**
+ * What to post to a page to ask its browser which styles it understands:
+ * each a name and a value (`cssAsks`). The answer is a letter for each.
+ */
+export function frameKnows(id: string, asks: readonly (readonly string[])[]) {
+  return { splatFrame: id, ask: "knows", asks };
 }
 
 /** What to post to a page to put it this far down, in pixels. */
@@ -201,12 +225,16 @@ export type FrameSays =
   | { kind: "copy"; html: string }
   /** What each look found, in the order they were asked. */
   | { kind: "look"; facts: string[][] }
-  | { kind: "printed"; missingPictures: number };
+  /** For each style it was asked about: `y`, `n` (the name) or `v` (the value). */
+  | { kind: "knows"; known: string }
+  | { kind: "printed"; missingPictures: number }
+  /** A script called `alert`. Show the words in a box, and let it go on. */
+  | { kind: "alert"; words: string };
 
 const MOST_WORDS = 1_000;
 const MOST_FIELDS = 50;
 const MOST_LOOKS = 50;
-const MOST_FACTS = 3;
+const MOST_FACTS = 4;
 const MOST_LINES = 100;
 const BIGGEST_COPY = 4_000_000;
 
@@ -297,12 +325,18 @@ export function readFrameSays(data: unknown, id: string): FrameSays | null {
       return { kind: said.kind };
     case "link":
       return { kind: "link", address: words(said.words) };
+    case "alert":
+      return { kind: "alert", words: words(said.words) };
     case "form":
       return said.words.length > BIGGEST_COPY ? null : readForm(said.words);
     case "said":
       return said.words.length > BIGGEST_COPY ? null : readSaid(said.words);
     case "look":
       return said.words.length > BIGGEST_COPY ? null : readLook(said.words);
+    case "knows":
+      return /^[ynv]{0,1000}$/.test(said.words)
+        ? { kind: "knows", known: said.words }
+        : null;
     case "copy":
       return said.words.length > BIGGEST_COPY
         ? null

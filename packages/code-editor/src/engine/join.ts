@@ -18,6 +18,8 @@ import {
   readTags,
   type HtmlTag,
 } from "./html";
+import { SCRIPT_START } from "./names";
+import { guardLoops } from "./script";
 
 /** A picture a child can use. */
 export type SitePicture = {
@@ -128,8 +130,6 @@ type Joiner = ReturnType<typeof joiner>;
 /** CSS with nothing in it that would end its tag. */
 const inStyle = (words: string) => words.replace(/<\/(?=style)/gi, "<\\/");
 
-const SCRIPT_START = "data:text/javascript;charset=utf-8;file=";
-
 /** A script as an address, with the name of the file it is from. */
 const scriptAddress = (path: string, words: string) =>
   `${SCRIPT_START}${encodeURIComponent(path)},${encodeURIComponent(words)}`;
@@ -205,7 +205,8 @@ function joinHtml(joining: Joiner, path: string, html: string): string {
     const without = asked === null ? [...FILE_ONLY, ...NOT_INLINE] : FILE_ONLY;
     // Firefox says what a mistake is only with "crossorigin".
     const start = `<script${kept(html, tag, without)} crossorigin`;
-    const address = scriptAddress(file.path, file.words);
+    // Each loop counts its turns, so one that never ends can be stopped.
+    const address = scriptAddress(file.path, guardLoops(file.words, file.path));
     swap(tag.start, close.end, `${start} src="${address}"></script>`);
   }
 
@@ -279,6 +280,21 @@ export function joinPage(
     hasScripts: joining.found.scripts,
     pictures: pictureAddresses(set, pictures),
   };
+}
+
+/** The paths of the stylesheets that the page at `path` asks for and gets. */
+export function sheetsOf(set: FileSet, path: string): string[] {
+  const page = endingOf(path) === ".html" ? wordsAt(set, path) : null;
+  return readTags(page ?? "").flatMap((tag) => {
+    const asked =
+      tag.closing || !isStylesheet(tag) ? null : attributeOf(tag, "href");
+    const place = asked === null ? null : findPlace(set, path, asked);
+    return place?.kind === "file" &&
+      endingOf(place.path) === ".css" &&
+      wordsAt(set, place.path) !== null
+      ? [place.path]
+      : [];
+  });
 }
 
 /** What a browser's tab says for a file: a page's title, or its address. */

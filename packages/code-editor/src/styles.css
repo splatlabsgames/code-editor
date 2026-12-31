@@ -60,7 +60,8 @@
 
 /* ---- The lesson: what to do, and its goals ---- */
 
-.splat-code-lesson {
+/* Not while it is shut: that would show a hidden body. */
+.splat-code-lesson .splat-drawer-body:not([hidden]) {
   display: grid;
   gap: 8px;
 }
@@ -70,7 +71,7 @@
 }
 
 /* Room for its line, so nothing moves when the last goal is reached. */
-.splat-code .splat-code-lesson .splat-says {
+.splat-code .splat-code-goals .splat-says {
   min-height: 1.4em;
 }
 
@@ -98,6 +99,14 @@
 /* A line that is empty here takes no room. */
 .splat-code .splat-says {
   min-height: 0;
+}
+
+/* Nor the gap over it, so that the three columns end at the same height. */
+.splat-code-panel > .splat-says:empty,
+.splat-code-lesson
+  .splat-drawer-body:not(.splat-code-goals)
+  > .splat-says:empty {
+  margin-top: -8px;
 }
 
 /* ---- The list of files ---- */
@@ -175,11 +184,6 @@
   box-shadow: 0 0 0 1px var(--splat-focus);
 }
 
-.splat-code .splat-code-hint {
-  color: var(--splat-ink-soft);
-  font-size: 13px;
-}
-
 .splat-code-tag {
   color: var(--splat-code-tag);
 }
@@ -231,7 +235,64 @@
 
 .splat-code-page-place {
   position: relative;
-  height: 340px;
+  min-height: 0;
+  flex: 1;
+}
+
+/* The page over its console, inside the pretend browser. */
+.splat-code-split {
+  display: grid;
+  height: 520px;
+  grid-template-rows:
+    minmax(100px, var(--splat-code-page-share, 7fr))
+    auto
+    minmax(76px, var(--splat-code-console-share, 3fr));
+}
+
+.splat-code-split-page {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.splat-code-handle {
+  display: grid;
+  height: 12px;
+  place-items: center;
+  background: var(--splat-browser-chrome);
+  border-block: 1px solid var(--splat-browser-line);
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.splat-code-handle-grip {
+  width: 36px;
+  height: 4px;
+  background: var(--splat-browser-quiet);
+  border-radius: 2px;
+}
+
+.splat-code-handle:hover .splat-code-handle-grip,
+.splat-code-split[data-dragging] .splat-code-handle-grip {
+  background: var(--splat-brand-edge);
+}
+
+/* The page's frame would take the pointer from a bar dragged over it. */
+.splat-code-split[data-dragging] .splat-code-page {
+  pointer-events: none;
+}
+
+.splat-code-handle:focus-visible {
+  outline: 3px solid var(--splat-focus);
+  outline-offset: -3px;
+}
+
+@media (pointer: coarse) {
+  .splat-code-handle {
+    height: 20px;
+  }
 }
 
 /* Behind the one that shows, until it is ready. */
@@ -253,6 +314,26 @@
   width: 800px;
   height: 600px;
   border: 0;
+}
+
+/* A page drawn as wide as a phone or a wide screen, made to fit its place. */
+.splat-code-page-place[data-size] {
+  overflow: hidden;
+  background: var(--splat-browser-chrome);
+}
+
+.splat-code-page-place[data-size] .splat-code-page {
+  inset: 0 auto auto 50%;
+  width: var(--splat-code-page-width);
+  height: calc(100% / var(--splat-code-page-scale, 1));
+  background: #fff;
+  transform: translateX(-50%) scale(var(--splat-code-page-scale, 1));
+  transform-origin: top center;
+}
+
+.splat-code-sizes {
+  display: flex;
+  gap: 6px;
 }
 
 .splat-code-page[data-shown] {
@@ -316,17 +397,19 @@
   font-weight: 500;
 }
 
-/* What the page's scripts said. */
+/* The pretend developer console: what the page's scripts said. */
 .splat-code-said {
-  display: grid;
-  flex: none;
-  gap: 6px;
-  padding: 8px 12px;
-  color: var(--splat-ink);
-  background: var(--splat-paper);
-  border: 2px solid var(--splat-edge);
-  border-radius: 12px;
-  font-size: 14px;
+  /* Its own two colors. The rest are the pretend browser's. */
+  --splat-code-said-bad-wash: #fdecea;
+  --splat-code-said-warn: #5c3d00;
+
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  color: var(--splat-browser-ink);
+  background: var(--splat-browser-paper);
+  font-size: 13px;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
@@ -334,37 +417,174 @@
   font-weight: 500;
 }
 
-.splat-code-lines {
-  max-height: 160px;
+.splat-code-said-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 2px;
+  background: var(--splat-browser-chrome);
+  border-bottom: 1px solid var(--splat-browser-line);
+}
+
+.splat-code-said .splat-tabs {
+  flex: 1;
+}
+
+.splat-code-said .splat-tab,
+.splat-code-said .splat-tab:hover {
+  background: none;
+  border-color: transparent;
+  border-radius: 0;
+}
+
+.splat-code-said .splat-tab[data-open] {
+  color: var(--splat-brand-edge);
+  box-shadow: inset 0 -3px 0 var(--splat-brand-edge);
+}
+
+.splat-code-said .splat-tab-name {
+  font-size: 13px;
+}
+
+.splat-code-said-counts {
+  display: flex;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.splat-code-said-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.splat-code-said-count[data-how="error"] {
+  color: var(--splat-bad);
+}
+
+.splat-code-said-count[data-how="warn"] {
+  color: var(--splat-code-said-warn);
+}
+
+.splat-code-said-clear {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  color: var(--splat-browser-ink);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.splat-code-said-clear:hover {
+  background: var(--splat-browser-line);
+}
+
+.splat-code-said-clear[aria-disabled="true"] {
+  color: var(--splat-browser-quiet);
+  background: none;
+  cursor: default;
+}
+
+.splat-code-said-clear:focus-visible {
+  outline: 3px solid var(--splat-focus);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .splat-code-said-clear {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.splat-code-said-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
   overflow: auto;
 }
 
-.splat-code-lines:focus-visible {
-  outline: 2px solid var(--splat-focus);
-  outline-offset: 2px;
-}
-
-.splat-code-line {
-  padding: 3px 0;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: pre-wrap;
-}
-
-.splat-code-line + .splat-code-line {
-  border-top: 1px solid var(--splat-edge);
-}
-
-.splat-code-line:is([data-how="mistake"], [data-how="error"]) {
-  color: var(--splat-bad);
+.splat-code .splat-code-said-note {
+  padding: 6px 10px;
+  color: var(--splat-browser-quiet);
+  font-style: italic;
 }
 
 .splat-code-stuck {
   display: grid;
   gap: 8px;
   justify-items: start;
+  padding: 6px 10px;
   color: var(--splat-bad);
+  background: var(--splat-code-said-bad-wash);
+}
+
+.splat-code-lines {
+  min-height: 40px;
+  flex: 1;
+  overflow: auto;
+}
+
+.splat-code-lines:focus-visible {
+  outline: 2px solid var(--splat-focus);
+  outline-offset: -2px;
+}
+
+.splat-code-line {
+  position: relative;
+  padding: 4px 10px 4px 30px;
+  border-bottom: 1px solid var(--splat-browser-line);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.splat-code-line-mark {
+  position: absolute;
+  top: 5px;
+  left: 10px;
+}
+
+.splat-code-line[data-how="warn"] {
+  color: var(--splat-code-said-warn);
+  background: var(--splat-accent-soft);
+}
+
+.splat-code-line:is([data-how="mistake"], [data-how="error"]) {
+  color: var(--splat-bad);
+  background: var(--splat-code-said-bad-wash);
+}
+
+/* The browser's own words for a mistake, after ours. */
+.splat-code-line small {
+  display: block;
+  color: var(--splat-browser-quiet);
+  font-size: 12px;
+}
+
+/* What a script said with alert. */
+.splat-code-alert {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 10px 12px;
+  border: 2px solid var(--splat-accent);
+  border-radius: 10px;
+  background: var(--splat-accent-soft);
+}
+
+.splat-code-alert p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* The title bar has one. On a phone that one is in a menu. */
@@ -419,23 +639,57 @@
     align-content: stretch;
   }
 
-  /* A lesson goes over the columns, and they keep their room. */
+  /* A lesson goes over the files, in their column. */
   .splat-code[data-lesson] {
     height: clamp(560px, 100vh - 160px, 800px);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: fit-content(45%) minmax(0, 1fr);
   }
 
   .splat-code-lesson {
-    grid-column: 1 / -1;
+    display: flex;
+    min-height: 0;
+    grid-column: 1;
+    grid-row: 1;
+    flex-direction: column;
   }
 
-  .splat-code-lesson .splat-checklist {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 24px;
+  .splat-code-lesson > .splat-drawer-body {
+    min-height: 0;
+    overflow: auto;
   }
 
   .splat-code-panel[data-panel="files"] {
+    display: grid;
+    grid-column: 1;
+    grid-row: -2 / -1;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .splat-code-panel[data-panel="code"] {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+
+  .splat-code-panel[data-panel="page"] {
+    grid-column: 3;
+    grid-row: 1 / -1;
+  }
+
+  /* As tall as its column, and its own body scrolls. */
+  .splat-code-files {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  /* Shut, it is only its header. By the body, so a slide starts full. */
+  .splat-code-files:has(> .splat-drawer-body[hidden]) {
+    align-self: start;
+  }
+
+  .splat-code-files > .splat-drawer-body {
+    min-height: 0;
+    flex: 1;
     overflow: auto;
   }
 
@@ -444,9 +698,14 @@
     overflow: visible;
   }
 
-  .splat-code-box,
-  .splat-code-page-place {
+  .splat-code-box {
     height: auto;
+    flex: 1;
+  }
+
+  .splat-code-split {
+    height: auto;
+    min-height: 0;
     flex: 1;
   }
 
