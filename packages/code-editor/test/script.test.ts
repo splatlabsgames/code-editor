@@ -74,6 +74,33 @@ test("a page's scripts are guarded when it is joined to them", () => {
   ]);
 });
 
+test("a loop in an onclick is guarded too, with its line in the page", () => {
+  const joined = (words: string) =>
+    joinPage(
+      readFiles({ files: [{ path: "index.html", words }] }),
+      "index.html",
+    );
+  const call = (line: number) => `__splatTurn(&quot;index.html&quot;,${line});`;
+  assert.equal(
+    joined("<h1>Spin</h1>\n<button onclick='while (true) {}'>Go</button>").html,
+    `<h1>Spin</h1>\n<button onclick="while (true) {${call(2)}}">Go</button>`,
+  );
+  // One on lines of its own keeps them, and the rest of its words.
+  assert.equal(
+    joined(`<form onsubmit="\n  for (;;) say('a &amp; b');\n  return false">`)
+      .html,
+    `<form onsubmit="\n  for (;;) {${call(2)}say('a &amp; b');}\n  return false">`,
+  );
+  // With no loop, or one that can't be read, it is left as it was typed.
+  for (const words of [
+    "<button onclick='go(\"for you\")'>Go</button>",
+    "<button onclick='while (true {'>Go</button>",
+  ]) {
+    assert.equal(joined(words).html, words);
+    assert.equal(joined(words).hasScripts, true);
+  }
+});
+
 test("a lesson can ask what a script is made of", () => {
   const script = `
 const eggs = ["brown", "white"];

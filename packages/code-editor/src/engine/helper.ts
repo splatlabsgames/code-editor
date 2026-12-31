@@ -138,13 +138,17 @@ export const HELPER = `(() => {
     say("ready", "");
   });
 
+  // The words of an onclick have the same call in each loop as a script has.
+  // It is not the child's, so it isn't shown.
+  const CALLS = new RegExp(TURN + "\\\\(.*?,\\\\d+\\\\);", "g");
+
   // A value as a child would write it.
   const asWords = (value, deep = 0) => {
     if (typeof value === "string") return deep ? stringify(value) : value;
     if (typeof value === "function") return "function " + value.name;
     if (typeof value !== "object" || value === null) return String(value);
     if (value instanceof Error || value instanceof Date) return String(value);
-    if (value instanceof Element) return value.cloneNode(false).outerHTML;
+    if (value instanceof Element) return value.cloneNode(false).outerHTML.replace(CALLS, "");
     const list = [Array, NodeList, HTMLCollection, Set, Map].some((one) => value instanceof one);
     if (deep > 1) return list ? "[…]" : "{…}";
     const each = (one) => asWords(one, deep + 1);

@@ -210,12 +210,19 @@ function joinHtml(joining: Joiner, path: string, html: string): string {
     swap(tag.start, close.end, `${start} src="${address}"></script>`);
   }
 
-  function pictures(tag: HtmlTag) {
+  /** The words of an onclick are a script too, and can have a loop. */
+  function handler(words: string, start: number) {
+    joining.found.scripts = true;
+    // The lines before it are there only while its loops are given theirs.
+    const before = linesIn(html.slice(0, start));
+    return guardLoops("\n".repeat(before) + words, path).slice(before);
+  }
+
+  function attributes(tag: HtmlTag) {
     for (const { name, value, start, end } of tag.attributes) {
-      // The words of an onclick are a script too.
-      if (/^on[a-z]+$/.test(name)) joining.found.scripts = true;
-      const real =
-        name === "style"
+      const real = /^on[a-z]+$/.test(name)
+        ? handler(value, start)
+        : name === "style"
           ? joining.css(path, value)
           : name === "src" && tag.name === "img"
             ? joining.picture(path, value)
@@ -232,7 +239,7 @@ function joinHtml(joining: Joiner, path: string, html: string): string {
     if (isStylesheet(tag)) stylesheet(tag);
     // One that is never closed doesn't run, on a real site or here.
     else if (tag.name === "script" && next) script(tag, next);
-    else pictures(tag);
+    else attributes(tag);
     if (tag.name === "style") {
       const end = next?.start ?? html.length;
       swap(tag.end, end, joining.css(path, html.slice(tag.end, end)));
