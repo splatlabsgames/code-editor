@@ -101,6 +101,37 @@ test("a loop in an onclick is guarded too, with its line in the page", () => {
   }
 });
 
+test("so is one in a tag that is changed for the frame, and in a link", () => {
+  const { html, missing } = joinPage(
+    readFiles({
+      files: [
+        {
+          path: "index.html",
+          words: `<link rel="stylesheet" href="style.css" onload="while (1) {}">
+<script src="script.js" onload="while (2) {}"></script>
+<script src="none.js" onerror="while (3) {}"></script>
+<a href="javascript:while%20(4)%20{}">Go</a> <a href="javascript:go()">Go</a>`,
+        },
+        { path: "style.css", words: "p { color: navy }" },
+        { path: "script.js", words: "" },
+      ],
+    }),
+    "index.html",
+  );
+  assert.equal(missing.length, 1);
+  const call = (line: number) =>
+    `{__splatTurn(&quot;index.html&quot;,${line});}`;
+  assert.ok(html.includes(`<style onload="while (1) ${call(1)}">`), html);
+  assert.ok(html.includes(` onload="while (2) ${call(2)}" crossorigin`), html);
+  assert.ok(html.includes(`"none.js" onerror="while (3) ${call(3)}"`), html);
+  const [link, plain] = [...html.matchAll(/href="javascript:([^"]*)"/g)];
+  assert.equal(
+    decodeURIComponent(link![1]!),
+    'while (4) {__splatTurn("index.html",4);}',
+  );
+  assert.equal(plain![1], "go()");
+});
+
 test("a lesson can ask what a script is made of", () => {
   const script = `
 const eggs = ["brown", "white"];

@@ -16,6 +16,7 @@ import {
   attributeOf,
   readElements,
   readTags,
+  type HtmlAttribute,
   type HtmlTag,
 } from "./html";
 import { SCRIPT_START } from "./names";
@@ -153,14 +154,6 @@ const isStylesheet = (tag: HtmlTag) =>
   rels(tag).includes("stylesheet") &&
   !rels(tag).includes("alternate");
 
-/** A tag's own attributes, as they were typed, without the ones named. */
-function kept(html: string, tag: HtmlTag, without: readonly string[]) {
-  return tag.attributes
-    .filter((one) => !without.includes(one.name))
-    .map((one) => ` ${html.slice(one.start, one.end)}`)
-    .join("");
-}
-
 const LINK_ONLY = ["rel", "href", "type", "integrity", "crossorigin"];
 const FILE_ONLY = ["src", "integrity", "crossorigin"];
 /** These mean nothing on a script that is in the page itself. */
@@ -168,6 +161,9 @@ const NOT_INLINE = ["defer", "async"];
 
 /** The kinds of script a browser runs. Any other is words for a script. */
 const RUNS = ["", "module", "text/javascript", "application/javascript"];
+
+/** How the address of a link that is a script starts. */
+const SCRIPT_LINK = /^\s*javascript:/i;
 
 const linesIn = (words: string) => words.split("\n").length - 1;
 
@@ -180,12 +176,66 @@ function joinHtml(joining: Joiner, path: string, html: string): string {
     at = end;
   };
 
+  /** A script in an attribute, which can have a loop as any other can. */
+  function inTag(words: string, start: number) {
+    joining.found.scripts = true;
+    // The lines before it are there only while its loops are given theirs.
+    const before = linesIn(html.slice(0, start));
+    return guardLoops("\n".repeat(before) + words, path).slice(before);
+  }
+
+  function scriptLink(address: string, start: number) {
+    const typed = address.replace(SCRIPT_LINK, "");
+    let words = typed;
+    try {
+      words = decodeURIComponent(typed);
+    } catch {
+      // A "%" that is only a "%".
+    }
+    const guarded = inTag(words, start);
+    return guarded === words
+      ? address
+      : `javascript:${encodeURIComponent(guarded)}`;
+  }
+
+  /** What an attribute has to say in the frame. */
+  function realValue(tag: HtmlTag, { name, value, start }: HtmlAttribute) {
+    if (/^on[a-z]+$/.test(name)) return inTag(value, start);
+    if (name === "href" && SCRIPT_LINK.test(value))
+      return scriptLink(value, start);
+    if (name === "style") return joining.css(path, value);
+    if (name === "src" && tag.name === "img")
+      return joining.picture(path, value) ?? value;
+    return value;
+  }
+
+  /** An attribute as it was typed, or with what it has to say instead. */
+  function realAttribute(tag: HtmlTag, one: HtmlAttribute) {
+    const real = realValue(tag, one);
+    return real === one.value
+      ? html.slice(one.start, one.end)
+      : `${one.name}="${asHtml(real)}"`;
+  }
+
+  /** A tag's own attributes, without the ones named. */
+  const kept = (tag: HtmlTag, without: readonly string[]) =>
+    tag.attributes
+      .filter((one) => !without.includes(one.name))
+      .map((one) => ` ${realAttribute(tag, one)}`)
+      .join("");
+
+  /** For a tag that stays as it is. */
+  function attributes(tag: HtmlTag) {
+    for (const one of tag.attributes)
+      swap(one.start, one.end, realAttribute(tag, one));
+  }
+
   function stylesheet(tag: HtmlTag) {
     const asked = attributeOf(tag, "href");
     const file = asked && joining.code(path, asked, ".css");
-    if (!file) return;
+    if (!file) return attributes(tag);
     const words = inStyle(joining.css(file.path, file.words));
-    const start = `<style${kept(html, tag, LINK_ONLY)}>`;
+    const start = `<style${kept(tag, LINK_ONLY)}>`;
     swap(tag.start, tag.end, `${start}${words}</style>`);
   }
 
@@ -200,36 +250,15 @@ function joinHtml(joining: Joiner, path: string, html: string): string {
       asked === null
         ? { path, words: "\n".repeat(linesIn(html.slice(0, tag.end))) + words }
         : joining.code(path, asked, ".js");
-    if (!file) return;
+    // It may have something to do when it doesn't load.
+    if (!file) return attributes(tag);
     joining.found.scripts = true;
     const without = asked === null ? [...FILE_ONLY, ...NOT_INLINE] : FILE_ONLY;
     // Firefox says what a mistake is only with "crossorigin".
-    const start = `<script${kept(html, tag, without)} crossorigin`;
+    const start = `<script${kept(tag, without)} crossorigin`;
     // Each loop counts its turns, so one that never ends can be stopped.
     const address = scriptAddress(file.path, guardLoops(file.words, file.path));
     swap(tag.start, close.end, `${start} src="${address}"></script>`);
-  }
-
-  /** The words of an onclick are a script too, and can have a loop. */
-  function handler(words: string, start: number) {
-    joining.found.scripts = true;
-    // The lines before it are there only while its loops are given theirs.
-    const before = linesIn(html.slice(0, start));
-    return guardLoops("\n".repeat(before) + words, path).slice(before);
-  }
-
-  function attributes(tag: HtmlTag) {
-    for (const { name, value, start, end } of tag.attributes) {
-      const real = /^on[a-z]+$/.test(name)
-        ? handler(value, start)
-        : name === "style"
-          ? joining.css(path, value)
-          : name === "src" && tag.name === "img"
-            ? joining.picture(path, value)
-            : null;
-      if (real !== null && real !== value)
-        swap(start, end, `${name}="${asHtml(real)}"`);
-    }
   }
 
   const tags = readTags(html);

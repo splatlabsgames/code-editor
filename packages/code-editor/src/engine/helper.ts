@@ -132,6 +132,56 @@ export const HELPER = `(() => {
     document.querySelectorAll("img").forEach(joinNew);
   }).observe(document, { childList: true, subtree: true });
 
+  // A script can put an onclick in the page while it runs, or a link that is a
+  // script, with a loop in it. To find the loop takes more than there is here,
+  // so the editor is asked for the same words with the call in each loop that
+  // counts its turns. They are back long before anyone can press anything.
+  const { getAttributeNames: namesOf, querySelectorAll: within } = Element.prototype;
+  const LINK = /^\\s*javascript:/i;
+  // The words the editor gave for these, or null while it is asked.
+  const guarded = new Map();
+  let held = [];
+  let asks = [];
+  const scriptIn = (name, value) => {
+    if (/^on/i.test(name)) return value;
+    if (name !== "href" || !LINK.test(value)) return "";
+    try {
+      return decodeURIComponent(value.replace(LINK, ""));
+    } catch {
+      return "";
+    }
+  };
+  const guard = (one, name) => {
+    const words = scriptIn(name, read.call(one, name) ?? "");
+    if (!/\\b(?:for|while|do)\\b/.test(words) || words.includes(TURN)) return;
+    const real = guarded.get(words);
+    if (real === undefined) {
+      guarded.set(words, null);
+      asks.push(words);
+    }
+    if (!real) held.push([one, name]);
+    else if (real !== words)
+      write.call(one, name, name === "href" ? "javascript:" + encodeURIComponent(real) : real);
+  };
+  const guardAll = (pairs) => {
+    for (const [words, real] of pairs) guarded.set(words, real);
+    const again = held;
+    held = [];
+    for (const [one, name] of again) guard(one, name);
+  };
+  new MutationObserver((changed) => {
+    for (const { target, attributeName, addedNodes } of changed) {
+      if (attributeName) guard(target, attributeName);
+      for (const node of addedNodes) {
+        if (!(node instanceof Element)) continue;
+        for (const one of [node, ...within.call(node, "*")])
+          for (const name of namesOf.call(one)) guard(one, name);
+      }
+    }
+    if (asks.length) say("loops", stringify(asks));
+    asks = [];
+  }).observe(document, { attributes: true, childList: true, subtree: true });
+
   let loaded = false;
   addEventListener("load", () => {
     loaded = true;
@@ -565,6 +615,7 @@ export const HELPER = `(() => {
     if (event.data.ask === "print") void printPage();
     if (event.data.ask === "look") startLooking(event.data.looks);
     if (event.data.ask === "knows") knows(event.data.asks);
+    if (event.data.ask === "loops") guardAll(event.data.loops);
     if (event.data.ask === "part") goToPart(event.data.part);
     if (event.data.ask === "scroll") scrollTo({ top: event.data.top, behavior: "instant" });
   });

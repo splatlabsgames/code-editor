@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  frameLoops,
   closedFrame,
   frameKnows,
   readFrameSays,
@@ -100,6 +101,28 @@ test("a message that isn't from the helper, or not for this frame, is nothing", 
     { ...good, kind: "look", words: "{}" },
   ])
     assert.equal(readFrameSays(bad, ID), null, JSON.stringify(bad));
+});
+
+test("a page that asks about its loops gets the same scripts, guarded", () => {
+  const says = (words: string) =>
+    readFrameSays({ splatFrame: ID, kind: "loops", words }, ID);
+  const asked = ["while (a) b()", "go('for you')"];
+  assert.deepEqual(says(JSON.stringify([...asked, 4, "x".repeat(2_001)])), {
+    kind: "loops",
+    scripts: asked,
+  });
+  const many = says(JSON.stringify(Array.from({ length: 500 }, () => "a")));
+  assert.ok(many?.kind === "loops" && many.scripts.length === 100);
+  assert.equal(says("{}"), null);
+  assert.equal(says("["), null);
+  assert.deepEqual(frameLoops(ID, asked), {
+    splatFrame: ID,
+    ask: "loops",
+    loops: [
+      ["while (a) b()", 'while (a) {__splatTurn("",1);b()}'],
+      ["go('for you')", "go('for you')"],
+    ],
+  });
 });
 
 test("what a page says is words, and not too many", () => {

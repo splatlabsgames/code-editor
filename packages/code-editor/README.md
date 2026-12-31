@@ -308,8 +308,10 @@ console to give one of them more room.
   on for a second with no rest is stopped, and the list says which line it is
   on. One that puts 5,000 things on the page is stopped sooner,
   before the page is too full to draw. So is every loop after it, until the next **Run**. A loop that is only
-  long, such as three million turns of a sum, is left alone. A loop typed in an
-  `onclick` is guarded in the same way.
+  long, such as three million turns of a sum, is left alone. A loop in an
+  `onclick`, or in a link that starts with `javascript:`, is guarded in the same
+  way, also in one that a script puts in the page while it runs. A page that you
+  show with `closedFrame` yourself says `loops` for those: post it `frameLoops`.
 - **`alert` shows a box of the editor's own,** under the page, and the script
   goes on. `prompt` and `confirm` give `null` and `false`, and the list says to
   use a typing box on the page.

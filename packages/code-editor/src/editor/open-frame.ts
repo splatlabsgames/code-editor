@@ -3,6 +3,7 @@ import {
   frameAsk,
   frameKnows,
   frameLook,
+  frameLoops,
   framedPage,
   framePart,
   frameScroll,
@@ -52,7 +53,8 @@ export function openFrame(
     if (!own || (event.source !== own && event.source !== framedPage(frame)))
       return;
     const says = readFrameSays(event.data, id);
-    if (says) onSays(says);
+    if (says?.kind === "loops") post(frameLoops(id, says.scripts));
+    else if (says) onSays(says);
   };
   window.addEventListener("message", hear);
   place.append(frame);

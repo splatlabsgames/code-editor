@@ -9,6 +9,7 @@
 import { SITE } from "./addresses";
 import { HELPER, KEEPER } from "./helper";
 import { scriptFile } from "./join";
+import { guardLoops } from "./script";
 
 /**
  * `typing`: the page shows, and none of its scripts run.
@@ -180,6 +181,16 @@ export function frameKnows(id: string, asks: readonly (readonly string[])[]) {
   return { splatFrame: id, ask: "knows", asks };
 }
 
+/**
+ * What to post to a page that says `loops`: each of its scripts, and the same
+ * one with its loops guarded. No line is told for one: it may have been put
+ * together from words that are on many.
+ */
+export function frameLoops(id: string, scripts: readonly string[]) {
+  const loops = scripts.map((script) => [script, guardLoops(script, "")]);
+  return { splatFrame: id, ask: "loops", loops };
+}
+
 /** What to post to a page to put it this far down, in pixels. */
 export function frameScroll(id: string, top: number) {
   return { splatFrame: id, ask: "scroll", top };
@@ -227,6 +238,11 @@ export type FrameSays =
   | { kind: "look"; facts: string[][] }
   /** For each style it was asked about: `y`, `n` (the name) or `v` (the value). */
   | { kind: "knows"; known: string }
+  /**
+   * A script put these in the page while it ran, as the words of an `onclick`.
+   * Answer with `frameLoops`, so that a loop in one can be stopped too.
+   */
+  | { kind: "loops"; scripts: string[] }
   | { kind: "printed"; missingPictures: number }
   /** A script called `alert`. Show the words in a box, and let it go on. */
   | { kind: "alert"; words: string };
@@ -237,6 +253,8 @@ const MOST_LOOKS = 50;
 const MOST_FACTS = 4;
 const MOST_LINES = 100;
 const BIGGEST_COPY = 4_000_000;
+const MOST_SCRIPTS = 100;
+const LONGEST_SCRIPT = 2_000;
 
 const words = (value: unknown) =>
   typeof value === "string" ? value.slice(0, MOST_WORDS) : "";
@@ -304,6 +322,26 @@ function readLook(json: string): FrameSays | null {
   };
 }
 
+function readLoops(json: string): FrameSays | null {
+  let scripts: unknown;
+  try {
+    scripts = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(scripts)) return null;
+  return {
+    kind: "loops",
+    // Cut short, one would be another script. So a long one is left out.
+    scripts: scripts
+      .filter(
+        (one: unknown): one is string =>
+          typeof one === "string" && one.length <= LONGEST_SCRIPT,
+      )
+      .slice(0, MOST_SCRIPTS),
+  };
+}
+
 /**
  * A message from a page, or null for one that isn't. The page's own scripts
  * can send these too, so nothing in one is a promise. The caller checks that
@@ -333,6 +371,8 @@ export function readFrameSays(data: unknown, id: string): FrameSays | null {
       return said.words.length > BIGGEST_COPY ? null : readSaid(said.words);
     case "look":
       return said.words.length > BIGGEST_COPY ? null : readLook(said.words);
+    case "loops":
+      return said.words.length > BIGGEST_COPY ? null : readLoops(said.words);
     case "knows":
       return /^[ynv]{0,1000}$/.test(said.words)
         ? { kind: "knows", known: said.words }

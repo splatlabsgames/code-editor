@@ -5,6 +5,11 @@ version starts with `0.`, any release may change the API.
 
 ## Unreleased
 
+- **A loop is stopped wherever it is typed in a page**: in an `onload` of a
+  script or a stylesheet, and in a link that starts with `javascript:`. And in
+  an `onclick`, or such a link, that a script puts in the page while it runs.
+  For that the page says `loops`, and `frameLoops` is the answer to post.
+
 ## 0.2.1 (2026-12-31)
 
 - **A loop in an `onclick` is stopped too**, or in any other `on…` setting of a
