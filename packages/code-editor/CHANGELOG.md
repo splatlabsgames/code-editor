@@ -5,6 +5,8 @@ version starts with `0.`, any release may change the API.
 
 ## Unreleased
 
+## 0.2.1 (2026-12-31)
+
 - **A loop in an `onclick` is stopped too**, or in any other `on…` setting of a
   tag, and the console says which line of the page it is on. Before, only the
   loops in scripts were.
