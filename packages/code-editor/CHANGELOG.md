@@ -5,6 +5,8 @@ version starts with `0.`, any release may change the API.
 
 ## Unreleased
 
+## 0.3.0 (2026-12-31)
+
 - **The bar under the editor is gone**, and the `bar` setting with it. What a
   page has to tell a child, such as files that can't be saved, goes in `note`,
   which is over the code. How many goals are reached shows in the list of goals.
