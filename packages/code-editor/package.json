@@ -1,6 +1,6 @@
 {
   "name": "@splatlabsgames/code-editor",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A small code editor for kids: HTML, CSS and JavaScript files, and a pretend browser that runs them in a closed frame.",
   "keywords": [
     "code-editor",
