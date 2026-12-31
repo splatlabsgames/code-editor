@@ -5,6 +5,8 @@ version starts with `0.`, any release may change the API.
 
 ## Unreleased
 
+## 0.2.0 (2026-12-31)
+
 How it looks:
 
 - **A console.** What a page's scripts say is in a pretend developer console,
