@@ -15,6 +15,7 @@ class StillObserver {
   observe() {}
   disconnect() {}
 }
+window.Element.prototype.scrollIntoView = () => {};
 window.Range.prototype.getClientRects = () =>
   [] as unknown[] as unknown as DOMRectList;
 Object.assign(window, {

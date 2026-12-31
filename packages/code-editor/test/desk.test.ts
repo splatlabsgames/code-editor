@@ -14,6 +14,7 @@ import {
   putFiles,
   remove,
   runPage,
+  showTodo,
   startDesk,
   tabTitle,
   turnFolder,
@@ -172,4 +173,18 @@ test("a desk can start with one file, or with what is beside it", () => {
   assert.equal(startDesk(set, "b/gone.css").current, "b/index.html");
   assert.equal(startDesk(set, "c/gone.css").current, "c/x.css");
   assert.equal(startDesk(set, "d/gone.css").current, "a/index.html");
+});
+
+test("what to do is in front at first, until a file is opened", () => {
+  const start = startDesk(SET);
+  assert.equal(start.todo, true);
+  assert.equal(startDesk(NO_FILES).todo, true);
+  const desk = openFile(start, SET, "zoo.html");
+  assert.equal(desk.todo, false);
+  assert.equal(closeTab(desk, SET, "zoo.html").todo, false);
+  // A tab behind it can be closed, or its folder get another name.
+  const back = showTodo(desk);
+  assert.equal(closeTab(back, SET, "zoo.html").todo, true);
+  assert.equal(movedOn(back, "a/", "cats/").todo, true);
+  assert.equal(movedOn(desk, "a/", "cats/").todo, false);
 });

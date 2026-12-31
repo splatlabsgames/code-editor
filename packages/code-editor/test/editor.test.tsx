@@ -3,6 +3,7 @@ import { act, all, draw, named, press, typeName } from "./page";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { useState } from "react";
+import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 
 import {
@@ -81,7 +82,8 @@ test("it opens on a page, with its code, its title and its address", async () =>
   assert.deepEqual(tabs(), ["index.html"]);
   assert.match(code(), /^<title>Pets/);
   assert.match(all(".splat-browser-tab")[0]!.textContent!, /Pets$/);
-  assert.match(address()!, /my-site\.example\/pets\/index\.html$/);
+  // The child's own site has no "https://".
+  assert.equal(address(), "Address: my-site.example/pets/index.html");
   const frame = all("iframe")[0] as HTMLIFrameElement;
   assert.equal(frame.getAttribute("sandbox"), "allow-scripts allow-forms");
   // What it asked for and didn't get.
@@ -463,10 +465,113 @@ test("the bar between the page and the console moves with the arrow keys", async
   assert.equal(bar().getAttribute("aria-valuenow"), "10");
 });
 
-test("what to do can be shut", async () => {
-  await draw(<CodeEditor files={PETS} about="Make a page for a zoo." />);
-  await press(".splat-drawer-toggle", "What to do");
-  assert.equal(all(".splat-code-lesson .splat-drawer-body")[0]!.hidden, true);
+const front = () =>
+  all(".splat-code-sheet").find((one) => !("behind" in one.dataset))!;
+const open = () =>
+  all("[data-panel='code'] [role='tab'][aria-selected='true']")[0]!.textContent;
+
+test("todo.md is a tab in front that can't be closed, and free play has none", async () => {
+  await draw(<CodeEditor files={PETS} about="Make a **page** for a zoo." />);
+  assert.deepEqual(tabs(), ["todo.md", "index.html"]);
+  assert.equal(open(), "todo.md");
+  assert.equal(front().textContent, "Make a page for a zoo.");
+  assert.equal(all("button[aria-label='Close todo.md']").length, 0);
+  // The files don't have it.
+  assert.ok(!rows().includes("todo.md"));
+  await press("[role='treeitem']", "zoo.html");
+  assert.equal(open(), "zoo.html");
+  assert.match(front().className, /sheet/);
+  assert.equal(front().querySelectorAll(".cm-editor").length, 1);
+  // With no file open there is nothing else to show.
+  await press("button", "Close zoo.html");
+  await press("button", "Close index.html");
+  assert.equal(open(), "todo.md");
+  await draw(<CodeEditor files={PETS} />);
+  assert.deepEqual(tabs(), ["index.html"]);
+  assert.equal(all(".splat-code-todo").length, 0);
+});
+
+test("a look at todo.md leaves the code box as it was", async () => {
+  await draw(<CodeEditor files={PETS} about="Make a page." />);
+  await press("[role='tab']", "index.html");
+  await type("<h1>Mine</h1>");
+  const before = box();
+  await press("[role='tab']", "todo.md");
+  assert.equal(open(), "todo.md");
+  await press("[role='tab']", "index.html");
+  assert.equal(box(), before);
+  await act(async () => {
+    undo(box());
+  });
+  assert.match(code(), /^<title>Pets/);
+});
+
+test("the bar between the code and the page moves with the arrow keys", async () => {
+  await draw(<Page />);
+  const bar = () =>
+    named("[role='separator']", "Make the page wider or narrower");
+  const key = (key: string) =>
+    act(async () => {
+      bar().dispatchEvent(
+        new window.KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    });
+  assert.equal(bar().getAttribute("aria-orientation"), "vertical");
+  assert.equal(bar().getAttribute("aria-valuenow"), "48");
+  await key("ArrowLeft");
+  assert.equal(bar().getAttribute("aria-valuenow"), "53");
+  await key("ArrowUp");
+  assert.equal(bar().getAttribute("aria-valuenow"), "53");
+  await key("End");
+  assert.equal(bar().getAttribute("aria-valuenow"), "20");
+});
+
+test("the files can be put away, and the toolbar brings them back", async () => {
+  await draw(<Page />);
+  const isAway = () => "shut" in all(".splat-code-files")[0]!.dataset;
+  const rail = (name: string) =>
+    press(`.splat-code-rail [aria-label="${name}"]`, name);
+  await press("button", "Hide the files");
+  assert.equal(isAway(), true);
+  const focus = () => document.activeElement!.getAttribute("aria-label");
+  assert.equal(focus(), "Show the files");
+  await rail("Show the files");
+  assert.equal(isAway(), false);
+  assert.equal(focus(), "Hide the files");
+  await press("button", "Hide the files");
+  await rail("New file");
+  assert.equal(isAway(), false);
+  await typeName("cat.html");
+  assert.ok(paths().includes("pets/cat.html"));
+  await press("button", "Hide the files");
+  await rail("Add a picture");
+  assert.equal(isAway(), false);
+  assert.equal(all(".splat-code-picker").length, 1);
+});
+
+test("the browser can fill the window, and Escape shuts only that", async () => {
+  await draw(<Page />);
+  const frame = all("iframe")[0];
+  const isBig = () => "wholePage" in all(".splat-code")[0]!.dataset;
+  await press("button", "Expand");
+  await press("button", "Make the browser bigger");
+  assert.equal(isBig(), true);
+  // The page is not drawn again.
+  assert.equal(all("iframe")[0], frame);
+  await act(async () => {
+    document.body.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  assert.equal(isBig(), false);
+  named("button", "Collapse");
+  await press("button", "Make the browser bigger");
+  await press("button", "Make the browser smaller");
+  assert.equal(isBig(), false);
 });
 
 test("a page that keeps going to other pages is stopped", async () => {
@@ -639,8 +744,7 @@ const TWO_PAGES = LESSON_EXAMPLES[0]!;
 const COLORS = LESSON_EXAMPLES[1]!;
 const goals = () =>
   all(".splat-checklist-item").map((each) => "done" in each.dataset);
-const progress = () => all(".splat-frame-progress")[0]!.textContent;
-const lessonSays = () => all(".splat-code-lesson .splat-says")[0]!.textContent!;
+const lessonSays = () => all(".splat-code-todo .splat-says")[0]!.textContent!;
 const words = (path: string) => {
   const file = newest.files.find((one) => one.path === path);
   return file && "words" in file ? file.words : null;
@@ -652,17 +756,22 @@ test("a lesson puts its files with the child's, and checks its goals", async () 
   assert.ok(paths().includes("pets/index.html"));
   assert.ok(paths().includes("html/two-pages/index.html"));
   assert.match(address()!, /html\/two-pages\/index\.html$/);
-  assert.match(all(".splat-code-lesson")[0]!.textContent!, /second page/);
+  assert.match(all(".splat-code-todo")[0]!.textContent!, /second page/);
   assert.deepEqual(goals(), [false, false, false]);
-  assert.equal(progress(), "0 of 3");
+  assert.deepEqual(tabs(), ["todo.md · 0 of 3", "index.html"]);
   await type('<h1>My pets</h1><a href="cat.html">My cat</a>');
   assert.deepEqual(goals(), [true, false, false]);
   await press("button", "New file");
   await typeName("cat.html");
   assert.deepEqual(goals(), [true, true, true]);
-  assert.equal(progress(), "3 of 3");
   assert.equal(all(".splat-frame")[0]!.dataset.goal, "done");
   assert.match(lessonSays(), /Every one is checked/);
+  // The new file is in front of it, so a screen reader is told as well.
+  assert.deepEqual(tabs(), ["todo.md · 3 of 3", "index.html", "cat.html"]);
+  assert.match(
+    all("[data-panel='code'] > [role='status']")[0]!.textContent!,
+    /Every one is checked/,
+  );
   assert.equal(passes, 1);
 });
 
@@ -670,7 +779,7 @@ test("a goal about the drawn page is asked of the page", async () => {
   passes = 0;
   await draw(<Taught lesson={COLORS} start={NO_FILES} />);
   // Its stylesheet is open, and the page beside it shows.
-  assert.deepEqual(tabs(), ["style.css"]);
+  assert.deepEqual(tabs(), ["todo.md · 0 of 2", "style.css"]);
   assert.match(address()!, /first-colors\/index\.html$/);
   const look = (...facts: string[][]) =>
     pageSays("look", JSON.stringify(facts));
@@ -749,7 +858,7 @@ test("a lesson keeps what is in its folder, and a deleted file stays gone", asyn
   assert.deepEqual(paths(), []);
   // Another lesson starts afresh, with its own file open.
   await draw(<Taught lesson={COLORS} start={setOf(mine)} />);
-  assert.deepEqual(tabs(), ["style.css"]);
+  assert.deepEqual(tabs(), ["todo.md · 0 of 2", "style.css"]);
 });
 
 test("another lesson opens its own files, and the kept ones stay", async () => {
@@ -763,11 +872,11 @@ test("another lesson opens its own files, and the kept ones stay", async () => {
     );
   }
   await draw(<Course />);
-  assert.deepEqual(tabs(), ["index.html"]);
+  assert.deepEqual(tabs(), ["todo.md · 0 of 3", "index.html"]);
   await type("<h1>Kept</h1>");
   await press("button", "Next lesson");
-  assert.deepEqual(tabs(), ["style.css"]);
-  assert.equal(progress(), "0 of 2");
+  assert.deepEqual(tabs(), ["todo.md · 0 of 2", "style.css"]);
+  assert.deepEqual(goals(), [false, false]);
   const kept = window.localStorage.getItem("course")!;
   assert.match(kept, /<h1>Kept<\/h1>/);
 });
@@ -803,7 +912,7 @@ test("files that don't fit say so, and none are put in", async () => {
   }));
   await draw(<Taught lesson={TWO_PAGES} start={setOf(...many)} />);
   assert.match(lessonSays(), /This lesson's files can't be put in\. .+/);
-  assert.equal(all(".splat-code-lesson [data-bad]").length, 1);
+  assert.equal(all(".splat-code-todo [data-bad]").length, 1);
 });
 
 test("a page's own buttons go beside Run and Print, and Print can be left out", async () => {
@@ -823,27 +932,35 @@ test("a page can say what to do, and which file to open", async () => {
   await draw(
     <CodeEditor files={PETS} open="zoo.html" about="Make a page for a zoo." />,
   );
-  assert.deepEqual(tabs(), ["zoo.html"]);
-  const box = () => all(".splat-code-lesson p")[0]!.textContent;
-  assert.equal(box(), "Make a page for a zoo.");
-  assert.equal(all(".splat-frame-progress").length, 0);
+  assert.deepEqual(tabs(), ["todo.md", "zoo.html"]);
+  const says = () => all(".splat-code-todo")[0]!.textContent!;
+  assert.equal(says(), "Make a page for a zoo.");
   await draw(
     <CodeEditor files={PETS} lesson={TWO_PAGES} about="Two pages, please." />,
   );
-  assert.equal(box(), "Two pages. Two pages, please.");
+  assert.match(says(), /^Two pagesTwo pages, please\.Goals/);
 });
 
-test("a page can save at Run, and say so in the bar", async () => {
+test("the buttons for files are under the list of them", async () => {
+  await draw(<CodeEditor files={PETS} />);
+  const [tree, tools] = [".splat-code-tree", ".splat-code-tools"].map(
+    (each) => all(each)[0]!,
+  );
+  assert.equal(tree!.nextElementSibling, tools);
+});
+
+test("a page can save at Run, and has a note over the code", async () => {
   const told: string[] = [];
   await draw(
     <CodeEditor
       files={PETS}
       open="pets/index.html"
       onRun={() => told.push(String(runs()))}
-      bar={<span className="mine">Saved</span>}
+      note={<p className="mine">Not saved yet</p>}
     />,
   );
-  assert.equal(all(".splat-frame-bar .mine").length, 1);
+  assert.equal(all("[data-panel='code'] > .mine").length, 1);
+  assert.equal(all(".splat-frame-bar").length, 0);
   await press(".splat-frame-tools button", "Run");
   // It is told while the scripts are still.
   assert.deepEqual(told, ["false"]);

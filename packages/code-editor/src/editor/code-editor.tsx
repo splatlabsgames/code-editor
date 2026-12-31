@@ -1,14 +1,22 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { faPlay, faPrint } from "@fortawesome/free-solid-svg-icons";
 import {
   Button,
   FrameButton,
-  FrameProgress,
   Says,
   Tabs,
   WidgetFrame,
+  useExpand,
   useToy,
   type ToyProps,
 } from "@splatlabsgames/ui";
@@ -21,6 +29,7 @@ import {
   pathNow,
   PICTURES,
   runPage,
+  showTodo,
   startDesk,
   typedIn,
   writeFile,
@@ -33,9 +42,10 @@ import {
 import { CodeBox } from "./code-box";
 import { Explorer } from "./explorer";
 import { useFiles } from "./keep";
-import { LessonBox, useLesson } from "./lesson";
+import { ALL_DONE, TodoPage, TODO_NAME, useLesson } from "./lesson";
 import { PagePanel } from "./page-panel";
 import { useRunNote } from "./run-note";
+import { Handle } from "./split";
 
 /** `onPass` is called when every goal of the lesson is reached. */
 export type CodeEditorProps = ToyProps & {
@@ -55,7 +65,10 @@ export type CodeEditorProps = ToyProps & {
    * are put there. Without one, it is free play.
    */
   lesson?: Lesson;
-  /** What to do, in place of the lesson's own words, or with no lesson. */
+  /**
+   * What to do, in Markdown, in place of the lesson's own words, or with no
+   * lesson. It is in a tab called `todo.md`. With neither, there is no tab.
+   */
   about?: string;
   /** The path of the file to open first. A lesson has its own. */
   open?: string;
@@ -72,10 +85,10 @@ export type CodeEditorProps = ToyProps & {
    */
   onRun?: () => void;
   /**
-   * Your own words and buttons for the bar under the editor: whether the
-   * files are saved, say.
+   * Your own words and buttons, over the code: that the files can't be saved,
+   * say. For when there is something to tell. Null shows nothing.
    */
-  bar?: ReactNode;
+  note?: ReactNode;
 };
 
 /** What was left on the desk, less what isn't in the files any more. */
@@ -89,12 +102,21 @@ const KEPT_IN = 50;
 const PANELS = { files: "Files", code: "Code", page: "Page" } as const;
 type Panel = keyof typeof PANELS;
 
-/** The open files, and the one in the code box. */
+/** The id of the tab with what to do. No path has a "?" in it. */
+const TODO = "?todo";
+
+/** What the page has of the room it shares with the code, of 1. */
+const PAGE_SHARE = 0.48;
+
+/** What to do, and the open files: one of them is in front. */
 function CodePanel({
   set,
   desk,
   pictures,
   closesTags,
+  todo,
+  todoName,
+  done,
   onDesk,
   onOpen,
   onWrite,
@@ -103,6 +125,11 @@ function CodePanel({
   desk: Desk;
   pictures: readonly SitePicture[];
   closesTags: boolean;
+  /** The document that says what to do. Null: there is nothing to do. */
+  todo: ReactNode;
+  todoName: string;
+  /** Every goal is reached. */
+  done: boolean;
   onDesk: (change: DeskChange) => void;
   onOpen: (path: string) => void;
   onWrite: (path: string, words: string) => void;
@@ -116,51 +143,77 @@ function CodePanel({
     file && "picture" in file
       ? pictures.find((one) => one.name === file.picture)
       : undefined;
+  const isTodo = todo !== null && (desk.todo || current === null);
 
   return (
     <>
       <Tabs
         label="Open files"
-        tabs={desk.tabs.map((path) => ({
-          id: path,
-          name: tabName(desk, path),
-        }))}
-        open={current}
-        onOpen={onOpen}
+        tabs={[
+          ...(todo === null ? [] : [{ id: TODO, name: todoName, stays: true }]),
+          ...desk.tabs.map((path) => ({
+            id: path,
+            name: tabName(desk, path),
+          })),
+        ]}
+        open={isTodo ? TODO : current}
+        onOpen={(id) => (id === TODO ? onDesk(showTodo) : onOpen(id))}
         onClose={(path) => onDesk((now) => closeTab(now, set, path))}
       />
-      {file === null ? (
-        <p className="splat-code-empty">
-          {set.files.length
-            ? "Pick a file to see its code."
-            : "You have no files yet. Press New file to make one."}
-        </p>
-      ) : "words" in file ? (
-        <>
-          <CodeBox
-            path={file.path}
-            words={file.words}
-            closesTags={closesTags}
-            hint={hint}
-            canHold={(words) => {
-              const change = writeFile(set, file.path, words);
-              setRefused({ path: file.path, why: change.ok ? "" : change.why });
-              return change.ok;
-            }}
-            onType={(words) => onWrite(file.path, words)}
-          />
-          <p className="splat-hidden" id={hint}>
-            Tab moves your code along. To leave the box, press Esc and then Tab.
-          </p>
-          <Says good={problem ? false : undefined}>{problem}</Says>
-        </>
-      ) : picture ? (
-        <div className="splat-code-picture">
-          <img src={picture.address} alt={picture.words} />
+      {/* Both stay drawn, so that the code box keeps its place and its undo
+          while what to do is in front of it. */}
+      <div className="splat-code-front">
+        {todo === null ? null : (
+          <div
+            className="splat-code-sheet"
+            data-behind={isTodo ? undefined : ""}
+          >
+            {todo}
+          </div>
+        )}
+        <div className="splat-code-sheet" data-behind={isTodo ? "" : undefined}>
+          {file === null ? (
+            <p className="splat-code-empty">
+              {set.files.length
+                ? "Pick a file to see its code."
+                : "You have no files yet. Press New file to make one."}
+            </p>
+          ) : "words" in file ? (
+            <>
+              <CodeBox
+                path={file.path}
+                words={file.words}
+                closesTags={closesTags}
+                hint={hint}
+                canHold={(words) => {
+                  const change = writeFile(set, file.path, words);
+                  setRefused({
+                    path: file.path,
+                    why: change.ok ? "" : change.why,
+                  });
+                  return change.ok;
+                }}
+                onType={(words) => onWrite(file.path, words)}
+              />
+              <p className="splat-hidden" id={hint}>
+                Tab moves your code along. To leave the box, press Esc and then
+                Tab.
+              </p>
+              <Says good={problem ? false : undefined}>{problem}</Says>
+            </>
+          ) : picture ? (
+            <div className="splat-code-picture">
+              <img src={picture.address} alt={picture.words} />
+            </div>
+          ) : (
+            <p className="splat-code-empty">That picture is gone.</p>
+          )}
         </div>
-      ) : (
-        <p className="splat-code-empty">That picture is gone.</p>
-      )}
+      </div>
+      {/* The document says it too, but nobody hears that from behind. */}
+      <p className="splat-hidden" role="status">
+        {done && !isTodo ? ALL_DONE : ""}
+      </p>
     </>
   );
 }
@@ -192,12 +245,12 @@ function Editor({
   onChange,
   pictures = PICTURES,
   lesson,
-  about = lesson?.about,
+  about = lesson?.todo ?? lesson?.about,
   open = "",
   sizes = lesson?.sizes ?? false,
   canPrint = true,
   onRun: tellRun,
-  bar,
+  note,
 }: CodeEditorProps) {
   const { set, ready, newest, change, keepNow } = useFiles({
     files,
@@ -225,6 +278,10 @@ function Editor({
   const [panel, setPanel] = useState<Panel>("code");
   const pageRef = useRef<{ print: () => void }>(null);
   const [hasPage, setHasPage] = useState(false);
+  /** The page's part of the room, beside the code. */
+  const [share, setShare] = useState(PAGE_SHARE);
+  const { fullScreen: isWhole, setFullScreen: setWhole } = useExpand(false);
+  const pagePanel = useRef<HTMLDivElement>(null);
   const canRun = ready && desk.visits.all.length > 0;
 
   // Two editors on one page each have a note of their own.
@@ -232,6 +289,24 @@ function Editor({
     [keepAs ?? "splat-code", "run", first].filter(Boolean).join("-"),
     desk.visits.run?.set === set ? pathNow(desk.visits) : null,
   );
+
+  // Escape shuts the big browser, and not the frame's own Expand under it. So
+  // it is taken before the frame hears of it. While the browser is big, the
+  // page around it is shorter and may have moved, so it is brought back.
+  useEffect(() => {
+    if (!isWhole) return;
+    const browser = pagePanel.current;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setWhole(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      browser?.scrollIntoView({ block: "nearest" });
+    };
+  }, [isWhole, setWhole]);
 
   const onDesk = (next: DeskChange) => {
     toy.used();
@@ -261,20 +336,6 @@ function Editor({
     <WidgetFrame
       title={title}
       kind="Code"
-      bar={
-        lesson || bar ? (
-          <>
-            {lesson ? (
-              <FrameProgress>
-                {hasGoal
-                  ? `${reached.filter(Boolean).length} of ${reached.length}`
-                  : "Free play"}
-              </FrameProgress>
-            ) : null}
-            {bar}
-          </>
-        ) : undefined
-      }
       {...toy.frame}
       tools={
         <>
@@ -298,17 +359,14 @@ function Editor({
       <div
         className="splat-code"
         data-show={panel}
-        data-lesson={about ? "" : undefined}
+        data-whole-page={isWhole ? "" : undefined}
+        style={
+          {
+            "--splat-code-left-share": `${1 - share}fr`,
+            "--splat-code-right-share": `${share}fr`,
+          } as CSSProperties
+        }
       >
-        {about ? (
-          <LessonBox
-            lesson={lesson}
-            about={about}
-            reached={reached}
-            done={done}
-            problem={problem}
-          />
-        ) : null}
         <div className="splat-code-panels" role="group" aria-label="Show">
           {(Object.keys(PANELS) as Panel[]).map((each) => (
             <Button
@@ -343,11 +401,29 @@ function Editor({
               />
             </div>
             <div className="splat-code-panel" data-panel="code">
+              {note}
               <CodePanel
                 set={set}
                 desk={desk}
                 pictures={pictures}
                 closesTags={lesson?.closesTags ?? false}
+                todo={
+                  about ? (
+                    <TodoPage
+                      lesson={lesson}
+                      words={about}
+                      reached={reached}
+                      done={done}
+                      problem={problem}
+                    />
+                  ) : null
+                }
+                todoName={
+                  hasGoal
+                    ? `${TODO_NAME} · ${reached.filter(Boolean).length} of ${reached.length}`
+                    : TODO_NAME
+                }
+                done={done}
                 onDesk={onDesk}
                 onOpen={onOpen}
                 onWrite={(path, words) => {
@@ -358,7 +434,15 @@ function Editor({
                 }}
               />
             </div>
-            <div className="splat-code-panel" data-panel="page">
+            <Handle
+              label="Make the page wider or narrower"
+              share={share}
+              onShare={setShare}
+              least={0.2}
+              most={0.8}
+              sideways
+            />
+            <div ref={pagePanel} className="splat-code-panel" data-panel="page">
               <PagePanel
                 set={set}
                 visits={desk.visits}
@@ -373,6 +457,8 @@ function Editor({
                 onMistakes={setMistakes}
                 ref={pageRef}
                 onHasPage={setHasPage}
+                expanded={isWhole}
+                onExpand={() => setWhole(!isWhole)}
                 onRun={onRun}
                 onVisits={(change) =>
                   onDesk((now) => ({ ...now, visits: change(now.visits) }))

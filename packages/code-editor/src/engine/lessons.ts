@@ -222,6 +222,11 @@ export type Lesson = {
   name: string;
   /** What to do, in a line or two. */
   about: string;
+  /**
+   * What to do, in Markdown, for the `todo.md` tab: steps, code, a hint. Its
+   * name and its goals are put round it. Without this, `about` is there.
+   */
+  todo?: string;
   /** Where it lives, such as `html/chapter-2/`. */
   folder: string;
   /** What it starts with. Paths are from its own folder. */

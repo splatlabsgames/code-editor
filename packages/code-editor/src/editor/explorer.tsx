@@ -1,14 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type Ref } from "react";
 import {
   faBolt,
+  faChevronLeft,
   faCode,
+  faFileCirclePlus,
+  faFolderPlus,
   faFolderTree,
   faImage,
   faPalette,
+  type IconDefinition,
 } from "@fortawesome/free-solid-svg-icons";
-import { Button, Drawer, Says, Tree, type TreeItem } from "@splatlabsgames/ui";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { Button, Says, Tree, type TreeItem } from "@splatlabsgames/ui";
 
 import {
   addFile,
@@ -99,6 +104,36 @@ function comesBack({ files }: Lesson) {
     : `This puts ${last} back as it was at the start.`;
 }
 
+/** A button on the toolbar that is there while the files are away. */
+function RailButton({
+  name,
+  icon,
+  onClick,
+  ref,
+}: {
+  name: string;
+  icon: IconDefinition;
+  onClick: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      type="button"
+      className="splat-code-rail-button"
+      aria-label={name}
+      title={name}
+      onClick={onClick}
+      ref={ref}
+    >
+      <FontAwesomeIcon icon={icon} aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
+ * The list of files, with the buttons that change them. It can be put away,
+ * and then a toolbar is in its place.
+ */
 export function Explorer({
   set,
   desk,
@@ -130,7 +165,34 @@ export function Explorer({
   /** Why a picture can't be added. */
   const [refused, setRefused] = useState("");
   const toolsRef = useRef<HTMLDivElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
   const { picked } = desk;
+  const bodyId = useId();
+  const [isShut, setIsShut] = useState(false);
+  const hideRef = useRef<HTMLButtonElement>(null);
+  const showRef = useRef<HTMLButtonElement>(null);
+  /** The button just pressed goes away, so the focus goes to its twin. */
+  const isTurned = useRef(false);
+  const turn = (shut: boolean) => {
+    isTurned.current = true;
+    setIsShut(shut);
+  };
+  useEffect(() => {
+    if (!isTurned.current) return;
+    isTurned.current = false;
+    (isShut ? showRef : hideRef).current?.focus({ preventScroll: true });
+  }, [isShut]);
+  // The picked file is brought to the middle of a long list if it is out of
+  // sight there. Only the list moves, never the page round the editor.
+  useEffect(() => {
+    const tree = treeRef.current;
+    const row = tree?.querySelector('[aria-selected="true"]');
+    if (!tree || !row) return;
+    const list = tree.getBoundingClientRect();
+    const { top, bottom } = row.getBoundingClientRect();
+    if (top >= list.top && bottom <= list.bottom) return;
+    tree.scrollTop += (top + bottom - list.top - list.bottom) / 2;
+  }, [picked]);
   const isTop = picked === "";
   /** Where something new goes: the picked folder, or the picked file's. */
   const folder =
@@ -220,95 +282,162 @@ export function Explorer({
   };
 
   return (
-    <Drawer title="Files" icon={faFolderTree} className="splat-code-files">
-      <div
-        className="splat-code-tools"
-        role="group"
-        aria-label="Change files"
-        ref={toolsRef}
+    <>
+      <section
+        className="splat-drawer splat-code-files"
+        aria-label="Files"
+        data-shut={isShut ? "" : undefined}
       >
-        <Button onClick={() => startNew("file")}>New file</Button>
-        <Button onClick={() => startNew("folder")}>New folder</Button>
-        {pictures.length ? (
-          <Button
-            className="splat-code-add-picture"
-            aria-expanded={isPicking}
-            onClick={() => (isPicking ? stopPicking() : setIsPicking(true))}
+        <header className="splat-drawer-header">
+          <button
+            type="button"
+            className="splat-drawer-toggle"
+            aria-label="Hide the files"
+            aria-expanded={!isShut}
+            aria-controls={bodyId}
+            title="Hide the files"
+            onClick={() => turn(true)}
+            ref={hideRef}
           >
-            Add a picture
-          </Button>
-        ) : null}
-        <Button disabled={isTop} onClick={() => setNaming({ path: picked })}>
-          Rename
-        </Button>
-        <Button
-          look={isSure ? "danger" : "plain"}
-          disabled={isTop}
-          onBlur={() => setAsking(null)}
+            <span className="splat-drawer-name">
+              <span className="splat-drawer-icon" aria-hidden="true">
+                <FontAwesomeIcon icon={faFolderTree} />
+              </span>
+              <span className="splat-drawer-title">Files</span>
+            </span>
+            <span className="splat-drawer-chevron" aria-hidden="true">
+              <FontAwesomeIcon icon={faChevronLeft} />
+            </span>
+          </button>
+        </header>
+        <div className="splat-drawer-body" id={bodyId}>
+          <div className="splat-code-tree" ref={treeRef}>
+            <Tree
+              label="Files"
+              items={rows}
+              open={new Set([...desk.folders].map(idOf))}
+              picked={idOf(picked)}
+              naming={
+                naming && {
+                  id: "path" in naming ? naming.path : NEW,
+                  problem: naming.problem,
+                }
+              }
+              onTurn={(id, open) =>
+                onDesk((now) => turnFolder(now, pathOf(id), open))
+              }
+              onPick={(id) => {
+                const path = pathOf(id);
+                setAsking(null);
+                if (path === "" || path.endsWith("/"))
+                  onDesk((now) => pick(now, path));
+                else onOpen(path);
+              }}
+              onName={(_, typed) => name(typed)}
+              onStopNaming={() => setNaming(null)}
+            />
+          </div>
+          <div
+            className="splat-code-tools"
+            role="group"
+            aria-label="Change files"
+            ref={toolsRef}
+          >
+            <Button onClick={() => startNew("file")}>New file</Button>
+            <Button onClick={() => startNew("folder")}>New folder</Button>
+            {pictures.length ? (
+              <Button
+                className="splat-code-add-picture"
+                aria-expanded={isPicking}
+                onClick={() => (isPicking ? stopPicking() : setIsPicking(true))}
+              >
+                Add a picture
+              </Button>
+            ) : null}
+            <Button
+              disabled={isTop}
+              onClick={() => setNaming({ path: picked })}
+            >
+              Rename
+            </Button>
+            <Button
+              look={isSure ? "danger" : "plain"}
+              disabled={isTop}
+              onBlur={() => setAsking(null)}
+              onClick={() => {
+                if (!isSure) return setAsking(picked);
+                setAsking(null);
+                const left = remove(set, picked);
+                onSet(left, (now) => deletedFrom(now, left));
+              }}
+            >
+              {isSure ? "Sure? Delete" : "Delete"}
+            </Button>
+            {lesson ? (
+              <Button
+                className="splat-code-put-back"
+                look={asking === BACK ? "danger" : "plain"}
+                onBlur={() => setAsking(null)}
+                onClick={() => putBack(lesson)}
+              >
+                {asking === BACK
+                  ? "Sure? Put them back"
+                  : "Put this lesson's files back"}
+              </Button>
+            ) : null}
+          </div>
+          <Says good={refused ? false : undefined}>
+            {isSure
+              ? goes(set, picked)
+              : lesson && asking === BACK
+                ? comesBack(lesson)
+                : refused}
+          </Says>
+          {isPicking ? (
+            <PicturePicker
+              set={set}
+              folder={folder}
+              pictures={pictures}
+              onPick={add}
+              onClose={stopPicking}
+            />
+          ) : null}
+        </div>
+      </section>
+      <div className="splat-code-rail" role="group" aria-label="Files toolbar">
+        <RailButton
+          name="Show the files"
+          icon={faFolderTree}
+          onClick={() => turn(false)}
+          ref={showRef}
+        />
+        <RailButton
+          name="New file"
+          icon={faFileCirclePlus}
           onClick={() => {
-            if (!isSure) return setAsking(picked);
-            setAsking(null);
-            const left = remove(set, picked);
-            onSet(left, (now) => deletedFrom(now, left));
+            setIsShut(false);
+            startNew("file");
           }}
-        >
-          {isSure ? "Sure? Delete" : "Delete"}
-        </Button>
-        {lesson ? (
-          <Button
-            className="splat-code-put-back"
-            look={asking === BACK ? "danger" : "plain"}
-            onBlur={() => setAsking(null)}
-            onClick={() => putBack(lesson)}
-          >
-            {asking === BACK
-              ? "Sure? Put them back"
-              : "Put this lesson's files back"}
-          </Button>
+        />
+        <RailButton
+          name="New folder"
+          icon={faFolderPlus}
+          onClick={() => {
+            setIsShut(false);
+            startNew("folder");
+          }}
+        />
+        {pictures.length ? (
+          <RailButton
+            name="Add a picture"
+            icon={faImage}
+            onClick={() => {
+              setIsShut(false);
+              setIsPicking(true);
+            }}
+          />
         ) : null}
       </div>
-      <Says good={refused ? false : undefined}>
-        {isSure
-          ? goes(set, picked)
-          : lesson && asking === BACK
-            ? comesBack(lesson)
-            : refused}
-      </Says>
-      {isPicking ? (
-        <PicturePicker
-          set={set}
-          folder={folder}
-          pictures={pictures}
-          onPick={add}
-          onClose={stopPicking}
-        />
-      ) : null}
-      <div className="splat-code-tree">
-        <Tree
-          label="Files"
-          items={rows}
-          open={new Set([...desk.folders].map(idOf))}
-          picked={idOf(picked)}
-          naming={
-            naming && {
-              id: "path" in naming ? naming.path : NEW,
-              problem: naming.problem,
-            }
-          }
-          onTurn={(id, open) =>
-            onDesk((now) => turnFolder(now, pathOf(id), open))
-          }
-          onPick={(id) => {
-            const path = pathOf(id);
-            setAsking(null);
-            if (path === "" || path.endsWith("/"))
-              onDesk((now) => pick(now, path));
-            else onOpen(path);
-          }}
-          onName={(_, typed) => name(typed)}
-          onStopNaming={() => setNaming(null)}
-        />
-      </div>
-    </Drawer>
+    </>
   );
 }

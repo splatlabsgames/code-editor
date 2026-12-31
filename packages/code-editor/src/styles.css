@@ -58,21 +58,178 @@
   padding: 0;
 }
 
-/* ---- The lesson: what to do, and its goals ---- */
+/* ---- Its frame ---- */
 
-/* Not while it is shut: that would show a hidden body. */
-.splat-code-lesson .splat-drawer-body:not([hidden]) {
+/* One box: the editor fills it, with no box of its own inside. */
+.splat-code-frame > .splat-frame-body {
+  padding: 0;
+}
+
+.splat-code-frame .splat-frame-stage {
+  border: 0;
+  box-shadow: none;
+}
+
+/* ---- todo.md: what to do, and its goals ---- */
+
+/* What to do and the code box are in one place, and one is in front. The other
+   keeps its size there, so the code box keeps its place too. */
+.splat-code-front {
   display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.splat-code-sheet {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
   gap: 8px;
+  grid-area: 1 / 1;
 }
 
-.splat-code-lesson p {
+.splat-code-sheet[data-behind] {
+  visibility: hidden;
+}
+
+.splat-code-todo {
+  display: grid;
+  height: 320px;
+  /* Or what scrolls sideways is made less tall than its words. */
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 10px;
+  padding: 16px;
+  overflow: auto;
+  color: var(--splat-ink);
+  background: var(--splat-paper);
+  border: 2px solid var(--splat-edge);
+  border-radius: 12px;
+  font-size: 16px;
   font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
-/* Room for its line, so nothing moves when the last goal is reached. */
-.splat-code .splat-code-goals .splat-says {
-  min-height: 1.4em;
+.splat-code-todo:focus-visible {
+  outline: 3px solid var(--splat-focus);
+  outline-offset: -2px;
+}
+
+.splat-code-todo :is(h3, h4, h5) {
+  margin: 0;
+  padding: 0;
+  color: var(--splat-ink);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: normal;
+  line-height: 1.3;
+  text-transform: none;
+}
+
+.splat-code-todo h3 {
+  font-size: 22px;
+}
+
+.splat-code-todo h4 {
+  margin-top: 6px;
+  font-size: 18px;
+}
+
+.splat-code-todo :is(ol, ul) {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 26px;
+}
+
+.splat-code-todo ol {
+  list-style: decimal;
+}
+
+.splat-code-todo ul {
+  list-style: disc;
+}
+
+.splat-code-todo li {
+  margin: 0;
+  padding: 0;
+}
+
+.splat-code-todo li::marker {
+  font-weight: 800;
+}
+
+.splat-code-todo :is(code, pre) {
+  color: var(--splat-code-tag);
+  background: var(--splat-code-line);
+  border: 1px solid var(--splat-edge-soft);
+  border-radius: 5px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 14px;
+}
+
+.splat-code-todo code {
+  padding: 1px 5px;
+}
+
+.splat-code-todo pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 8px;
+}
+
+.splat-code-todo pre code {
+  padding: 0;
+  background: none;
+  border: 0;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+.splat-code-todo blockquote {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 4px solid var(--splat-accent);
+}
+
+.splat-code-todo table {
+  width: fit-content;
+  max-width: 100%;
+  border-collapse: collapse;
+}
+
+.splat-code-todo :is(th, td) {
+  padding: 5px 10px;
+  border: 1px solid var(--splat-edge);
+  text-align: left;
+}
+
+.splat-code-todo th {
+  background: var(--splat-tint);
+  font-weight: 800;
+}
+
+/* ---- The browser's bar ---- */
+
+/* However narrow it is, it is one row. */
+.splat-code .splat-browser-bar {
+  flex-wrap: nowrap;
+}
+
+/* The end of an address has what a form sent. So the folders give way first,
+   then the site, and only then the end. Each number is so much bigger than the
+   next that the others don't lose a part of a pixel, and three letters. */
+.splat-code .splat-browser-words .splat-browser-folders {
+  flex-shrink: 10000000000;
+}
+
+.splat-code .splat-browser-words strong {
+  min-width: 48px;
+  flex-shrink: 100000;
 }
 
 /* ---- The three panels, one over the other ---- */
@@ -103,19 +260,71 @@
 
 /* Nor the gap over it, so that the three columns end at the same height. */
 .splat-code-panel > .splat-says:empty,
-.splat-code-lesson
-  .splat-drawer-body:not(.splat-code-goals)
-  > .splat-says:empty {
+.splat-code-sheet > .splat-says:empty {
   margin-top: -8px;
 }
 
 /* ---- The list of files ---- */
 
+/* It shuts to the left, and its arrow says so. */
+.splat-code-files .splat-drawer-chevron svg {
+  transform: none;
+}
+
+.splat-code-files[data-shut] {
+  display: none;
+}
+
+/* What is left while the files are away. */
+.splat-code-rail {
+  display: none;
+  gap: 6px;
+  padding: 4px;
+  background: var(--splat-paper);
+  border: 2px solid var(--splat-drawer);
+  border-radius: 14px;
+}
+
+.splat-code-files[data-shut] + .splat-code-rail {
+  display: flex;
+}
+
+.splat-code-rail-button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  color: var(--splat-drawer-ink);
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 17px;
+}
+
+.splat-code-rail-button:hover {
+  background: var(--splat-row-hover);
+}
+
+.splat-code-rail-button:focus-visible {
+  outline: 3px solid var(--splat-focus);
+  outline-offset: -1px;
+}
+
+@media (pointer: coarse) {
+  .splat-code-rail-button {
+    height: 44px;
+  }
+}
+
 .splat-code-tools {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  margin-bottom: 8px;
+  margin-top: 10px;
 }
 
 .splat-code-tools .splat-push {
@@ -146,7 +355,7 @@
 .splat-code-picker {
   display: grid;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-top: 10px;
 }
 
 /* Room for the ring round a choice that has the focus. */
@@ -274,13 +483,12 @@
   border-radius: 2px;
 }
 
-.splat-code-handle:hover .splat-code-handle-grip,
-.splat-code-split[data-dragging] .splat-code-handle-grip {
+.splat-code-handle:is(:hover, [data-dragging]) .splat-code-handle-grip {
   background: var(--splat-brand-edge);
 }
 
 /* The page's frame would take the pointer from a bar dragged over it. */
-.splat-code-split[data-dragging] .splat-code-page {
+.splat-code:has(.splat-code-handle[data-dragging]) .splat-code-page {
   pointer-events: none;
 }
 
@@ -289,8 +497,30 @@
   outline-offset: -3px;
 }
 
+/* The one between the code and the page, which are side by side only on a
+   wide page. The pretend browser's colors don't reach it. */
+.splat-code > .splat-code-handle {
+  display: none;
+  height: auto;
+  margin: 0 2px;
+  background: var(--splat-tint-strong);
+  border: 1px solid var(--splat-edge);
+  border-radius: 7px;
+  cursor: col-resize;
+}
+
+.splat-code > .splat-code-handle > .splat-code-handle-grip {
+  width: 4px;
+  height: 36px;
+  background: var(--splat-ink-quiet);
+}
+
+.splat-code > .splat-code-handle:is(:hover, [data-dragging]) > span {
+  background: var(--splat-brand-edge);
+}
+
 @media (pointer: coarse) {
-  .splat-code-handle {
+  .splat-code-split > .splat-code-handle {
     height: 20px;
   }
 }
@@ -339,21 +569,6 @@
 .splat-code-page[data-shown] {
   opacity: 1;
   pointer-events: auto;
-}
-
-/* All of an address shows: what a form sent is at the end of it. */
-.splat-code .splat-browser-address {
-  border-radius: 14px;
-}
-
-.splat-code .splat-browser-words {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-/* A site's name has a "-" in it, where a line would break. */
-.splat-code .splat-browser-words strong {
-  white-space: nowrap;
 }
 
 /* What the browser says in place of a page. */
@@ -633,46 +848,40 @@
 
 @container (min-width: 900px) {
   .splat-code {
-    height: clamp(420px, 100vh - 160px, 680px);
-    grid-template-columns: 260px minmax(0, 1.1fr) minmax(0, 1fr);
+    height: clamp(480px, 100vh - 160px, 800px);
+    column-gap: 0;
+    grid-template-columns:
+      var(--splat-code-files-wide, 270px)
+      minmax(160px, var(--splat-code-left-share, 0.52fr))
+      16px
+      minmax(160px, var(--splat-code-right-share, 0.48fr));
     grid-template-rows: minmax(0, 1fr);
     align-content: stretch;
+    transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
-  /* A lesson goes over the files, in their column. */
-  .splat-code[data-lesson] {
-    height: clamp(560px, 100vh - 160px, 800px);
-    grid-template-rows: fit-content(45%) minmax(0, 1fr);
+  .splat-code:has(.splat-code-files[data-shut]) {
+    --splat-code-files-wide: 58px;
   }
 
-  .splat-code-lesson {
-    display: flex;
-    min-height: 0;
-    grid-column: 1;
-    grid-row: 1;
-    flex-direction: column;
+  /* It follows the pointer, and doesn't trail behind it. */
+  .splat-code:has(> .splat-code-handle[data-dragging]) {
+    transition: none;
   }
 
-  .splat-code-lesson > .splat-drawer-body {
-    min-height: 0;
-    overflow: auto;
-  }
-
-  .splat-code-panel[data-panel="files"] {
+  .splat-code > .splat-code-handle {
     display: grid;
-    grid-column: 1;
-    grid-row: -2 / -1;
+  }
+
+  /* Its column narrows, and what is in it goes out on the left. */
+  .splat-code-panel[data-panel="files"] {
+    position: relative;
+    display: grid;
+    grid-template-columns: 260px;
     grid-template-rows: minmax(0, 1fr);
-  }
-
-  .splat-code-panel[data-panel="code"] {
-    grid-column: 2;
-    grid-row: 1 / -1;
-  }
-
-  .splat-code-panel[data-panel="page"] {
-    grid-column: 3;
-    grid-row: 1 / -1;
+    justify-content: end;
+    padding-right: 10px;
+    overflow: clip;
   }
 
   /* As tall as its column, and its own body scrolls. */
@@ -682,45 +891,50 @@
     flex-direction: column;
   }
 
-  /* Shut, it is only its header. By the body, so a slide starts full. */
-  .splat-code-files:has(> .splat-drawer-body[hidden]) {
-    align-self: start;
+  /* Out of sight once it is out of the way. */
+  .splat-code-files[data-shut] {
+    display: flex;
+    visibility: hidden;
+    transition: visibility 0s 260ms;
+  }
+
+  .splat-code-rail {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 46px;
+    flex-direction: column;
+    align-items: center;
   }
 
   .splat-code-files > .splat-drawer-body {
+    display: flex;
     min-height: 0;
     flex: 1;
+    flex-direction: column;
     overflow: auto;
   }
 
-  .splat-code-tree {
+  .splat-code-files > .splat-drawer-body > * {
+    flex: none;
+  }
+
+  /* A long list scrolls by itself, so the buttons under it stay in view. */
+  .splat-code-files > .splat-drawer-body > .splat-code-tree {
+    min-height: 104px;
     max-height: none;
-    overflow: visible;
+    flex: 0 1 auto;
   }
 
-  .splat-code-box {
+  .splat-code-front {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .splat-code-box,
+  .splat-code-todo {
     height: auto;
-    flex: 1;
-  }
-
-  .splat-code-split {
-    height: auto;
     min-height: 0;
     flex: 1;
-  }
-
-  .splat-code .splat-browser {
-    display: flex;
-    min-height: 0;
-    flex: 1;
-    flex-direction: column;
-  }
-
-  .splat-code .splat-browser-page {
-    display: flex;
-    min-height: 0;
-    flex: 1;
-    flex-direction: column;
   }
 
   .splat-code-missing {
@@ -734,12 +948,115 @@
   }
 }
 
+/* In Calm and High contrast, the files are away at once. */
+:where([data-splat-look="calm"], [data-splat-look="contrast"])
+  :is(.splat-code, .splat-code-files) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splat-code,
+  .splat-code-files[data-shut] {
+    transition: none;
+  }
+}
+
 .splat-code-frame[data-full-screen] > .splat-frame-body,
 .splat-code-frame[data-full-screen] .splat-frame-column {
   align-content: stretch;
   grid-template-rows: minmax(0, 1fr);
 }
 
+/* Its width is worked out from the window's, which may have a scroll bar. */
+.splat-code-frame[data-full-screen] .splat-frame-column {
+  max-width: 100%;
+}
+
 .splat-code-frame[data-full-screen] .splat-frame-stage {
   overflow: auto;
+}
+
+/* ---- The browser fills its room: in three columns, and alone ---- */
+
+@container (min-width: 900px) {
+  .splat-code :is(.splat-browser, .splat-browser-page) {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .splat-code-split {
+    height: auto;
+    min-height: 0;
+    flex: 1;
+  }
+}
+
+/* ---- Only the browser and its console, as big as the window ---- */
+
+/* As a WidgetFrame is when it is expanded. Its width is set on it. */
+.splat-code-frame:has(.splat-code[data-whole-page]) {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw !important;
+  height: 100vh;
+  height: 100dvh;
+  grid-template-rows: minmax(0, 1fr);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.splat-code-frame:has(.splat-code[data-whole-page]) > .splat-frame-header {
+  display: none;
+}
+
+.splat-code-frame:has(.splat-code[data-whole-page])
+  :is(.splat-frame-body, .splat-frame-column, .splat-frame-stage) {
+  /* Expand has a width of its own for the column. */
+  width: 100% !important;
+  border-radius: 0;
+  height: 100%;
+  min-height: 0;
+  align-content: stretch;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.splat-code[data-whole-page] {
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  padding: 0;
+  transition: none;
+}
+
+.splat-code[data-whole-page] > :not([data-panel="page"]),
+.splat-code[data-whole-page] .splat-code-sizes {
+  display: none;
+}
+
+.splat-code[data-whole-page] :is(.splat-browser, .splat-browser-page) {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.splat-code[data-whole-page] .splat-browser {
+  border: 0;
+  border-radius: 0;
+}
+
+.splat-code[data-whole-page] .splat-code-split {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+/* The title bar's Run is out of sight. */
+.splat-code[data-whole-page] .splat-code-run-here {
+  display: inline-block;
 }

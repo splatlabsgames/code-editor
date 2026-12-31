@@ -63,16 +63,20 @@ const samePaths = (one: FileSet, other: FileSet) =>
 
 /** What the browser's bar and tab say. */
 function barOf(set: FileSet, visit: Visit | null) {
-  if (visit === null) return { site: HOST, path: "/", title: "No page" };
+  // The child's own site has no "https://", so there is more room for the rest.
+  if (visit === null)
+    return { site: HOST, path: "/", title: "No page", https: false };
   if (visit.kind === "real-site") {
     const { host, pathname, search, hash } = new URL(visit.address);
-    return { site: host, path: pathname + search + hash, title: host };
+    const path = pathname + search + hash;
+    return { site: host, path, title: host, https: true };
   }
   const { path, query, part } = visit;
   return {
     site: HOST,
     path: shownAddress(path, query + part).slice(HOST.length),
     title: fileAt(set, path) ? tabTitle(set, path) : "Page not found",
+    https: false,
   };
 }
 
@@ -234,6 +238,8 @@ export function PagePanel({
   onVisits,
   onRun,
   onHasPage,
+  expanded,
+  onExpand,
   ref,
 }: {
   set: FileSet;
@@ -272,6 +278,9 @@ export function PagePanel({
   onRun: () => void;
   /** Says if there is a page to print, and not a notice in its place. */
   onHasPage: (has: boolean) => void;
+  /** The browser and its console fill the window. */
+  expanded: boolean;
+  onExpand: () => void;
   /** Prints the page that shows, as it is now. */
   ref: Ref<{ print: () => void }>;
 }) {
@@ -469,6 +478,8 @@ export function PagePanel({
         onBack={step(-1)}
         onForward={step(1)}
         onReload={() => onVisits(loadAgain)}
+        expanded={expanded}
+        onExpand={onExpand}
       >
         <Split
           page={

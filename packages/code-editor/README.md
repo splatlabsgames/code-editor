@@ -54,8 +54,12 @@ export default function FirstLesson() {
 ```
 
 The editor is as wide as the room you give it. With 900 pixels or more it has
-three columns. What to do in a lesson is in a drawer over the files. On a phone
-it shows the files, the code or the page, one at a time.
+three columns, with a bar to drag between the code and the page. The files can
+be put away, which leaves a toolbar. On a phone it shows the files, the code or
+the page, one at a time.
+
+What to do in a lesson is a document, `todo.md`, in the first tab over the code.
+It isn't one of the files, and it can't be closed. Free play has none.
 
 | Prop       | What it is                                                                                      |
 | ---------- | ----------------------------------------------------------------------------------------------- |
@@ -63,12 +67,12 @@ it shows the files, the code or the page, one at a time.
 | `files`    | The files. With `keepAs`, the ones to start with. Without it, yours to keep, with `onChange`.   |
 | `onChange` | Called with all the files after each change.                                                    |
 | `lesson`   | What to do, and the goals. Without one, it is free play.                                        |
-| `about`    | What to do, in place of the lesson's own words, or with no lesson.                              |
+| `about`    | What to do, in Markdown, in place of the lesson's own words, or with no lesson.                 |
 | `open`     | With no lesson, the path of the file to open first.                                             |
 | `sizes`    | **Phone** and **Wide** buttons on the pretend browser. A lesson can ask for them too.           |
 | `canPrint` | `false` leaves **Print** out, for a place where nothing can print.                              |
 | `onRun`    | Called at **Run**, just before the scripts start: the time to save.                             |
-| `bar`      | Your own words and buttons for the bar under the editor: whether the files are saved, say.      |
+| `note`     | Your own words and buttons, over the code: that the files can't be saved, say. Null for none.   |
 | `pictures` | The pictures a child can choose from. Without this, the package's own `PICTURES`.               |
 | `title`    | The name in the title bar.                                                                      |
 | `onUse`    | Called once, the first time the editor is used.                                                 |
@@ -112,6 +116,11 @@ export default function NightSky() {
   return <CodeEditor keepAs="my-files" lesson={lesson} />;
 }
 ```
+
+Its `todo.md` shows the lesson's name, then `about`, then the goals. When a line
+or two isn't enough, give it a `todo` as well, in Markdown, and that takes the
+place of `about` there: steps in a list with numbers, a table, a block of code.
+A tag in it is only words, and so is a link.
 
 | Goal       | Reached when                                                                                        |
 | ---------- | --------------------------------------------------------------------------------------------------- |
@@ -235,7 +244,8 @@ Do this for two editors on one page, too: give them the same `files`. With
 `keepAs`, each would keep its own copy, and the last one to change would win.
 
 To keep them on a server, save a moment after `onChange`, and again in `onRun`:
-a script that never ends can freeze the whole tab. Say how it went in `bar`.
+a script that never ends can freeze the whole tab. If it didn't
+work, say so in `note`.
 
 A set holds up to 200 files (`MOST_FILES`) and 1 MB (`BIGGEST_SET`). One file
 holds up to 50 KB (`BIGGEST_FILE`). A name has up to 40 letters
@@ -339,7 +349,7 @@ that lets nothing load but its own files and your pictures.
 ## Good to know
 
 - **The page's address is made up.** It starts with `https://my-site.example/`
-  (`SITE`), which no real site can have.
+  (`SITE`), which no real site can have. The browser leaves its `https://` out.
 - **The keyboard is enough.** The Tab key moves code along. To leave the box,
   press Esc and then Tab.
 - **Server rendering works.** The editor is a client component, and carries its

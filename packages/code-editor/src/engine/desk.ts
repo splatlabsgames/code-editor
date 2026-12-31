@@ -32,6 +32,8 @@ export type Desk = {
   folders: ReadonlySet<string>;
   /** The file or folder that is picked there. The top folder is "". */
   picked: string;
+  /** What to do is in front of the code box, if there is anything to do. */
+  todo: boolean;
 };
 
 /** What is done to a desk. Two in a row both count. */
@@ -43,6 +45,7 @@ const EMPTY: Desk = {
   visits: NO_VISITS,
   folders: new Set([""]),
   picked: "",
+  todo: true,
 };
 
 const isPage = (path: string) => endingOf(path) === ".html";
@@ -111,8 +114,12 @@ export function openFile(desk: Desk, set: FileSet, path: string): Desk {
     ...pick(showFor(desk, set, path), path),
     tabs: desk.tabs.includes(path) ? desk.tabs : [...desk.tabs, path],
     current: path,
+    todo: false,
   };
 }
+
+/** Brings what to do to the front of the code box. */
+export const showTodo = (desk: Desk): Desk => ({ ...desk, todo: true });
 
 /** Runs the page that shows, or the one for what is in the code box. */
 export function runPage(desk: Desk, set: FileSet): Desk {
@@ -138,7 +145,7 @@ export function closeTab(desk: Desk, set: FileSet, path: string): Desk {
   const closed = { ...desk, tabs, current };
   return current === null || current === desk.current
     ? closed
-    : openFile(closed, set, current);
+    : { ...openFile(closed, set, current), todo: desk.todo };
 }
 
 /** A file or a folder has a new path, and so has all that is in it. */
@@ -153,6 +160,7 @@ export function movedOn(desk: Desk, from: string, to: string): Desk {
     visits: moveVisits(desk.visits, moved),
     folders: new Set([...desk.folders].map(moved)),
     picked: moved(desk.picked),
+    todo: desk.todo,
   };
 }
 
@@ -189,7 +197,8 @@ export function deletedFrom(desk: Desk, set: FileSet): Desk {
 
 /**
  * A desk with one file on it: this one, if it is there. If not, the first
- * `index.html` in its folder, or in any, or the first file.
+ * `index.html` in its folder, or in any, or the first file. What to do is in
+ * front of it.
  */
 export function startDesk(set: FileSet, path = ""): Desk {
   const beside = path ? filesIn(set, splitPath(path).folder) : [];
@@ -198,7 +207,7 @@ export function startDesk(set: FileSet, path = ""): Desk {
     fileAt(set, path) ??
     files.find((file) => splitPath(file.path).name === "index.html") ??
     files[0];
-  return first ? openFile(EMPTY, set, first.path) : EMPTY;
+  return first ? showTodo(openFile(EMPTY, set, first.path)) : EMPTY;
 }
 
 /** A file, or a folder and what is in it, for a list of files. */

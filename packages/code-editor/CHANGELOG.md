@@ -5,6 +5,26 @@ version starts with `0.`, any release may change the API.
 
 ## Unreleased
 
+- **The bar under the editor is gone**, and the `bar` setting with it. What a
+  page has to tell a child, such as files that can't be saved, goes in `note`,
+  which is over the code. How many goals are reached shows in the list of goals.
+- The editor fills its frame, with no second border inside it.
+- **What to do is a document, `todo.md`**, in a tab beside the open files,
+  and not in a drawer over them. The tab can't be closed, and it counts the
+  goals: `todo.md · 2 of 3`. With no lesson and no `about` there is no such tab.
+  A lesson has a new setting for its words, `todo`, and `about` can have
+  Markdown too: headings, lists, tables, quotes and code.
+- **The files slide away** to the left, and leave a toolbar: **Files**, **New
+  file**, **New folder** and **Add a picture**.
+- **A bar between the code and the page** is dragged, or moved with the arrow
+  keys, to give one of them more room.
+- **The browser can fill the window**, with its console and nothing else: the
+  round button after the address. The same button or Esc puts it back.
+- The address is one line, however long it is. Its folders are shortened
+  first, so the end can be read. `https://` shows only for a real website.
+- The buttons for files are under the list of files. In three columns a long
+  list scrolls by itself, and the buttons stay in view.
+
 ## 0.2.2 (2026-12-31)
 
 - **A loop is stopped wherever it is typed in a page**: in an `onload` of a

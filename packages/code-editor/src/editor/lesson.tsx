@@ -7,8 +7,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { faListCheck } from "@fortawesome/free-solid-svg-icons";
-import { Checklist, Drawer, Says } from "@splatlabsgames/ui";
+import { Checklist, Says } from "@splatlabsgames/ui";
 
 import {
   filesIn,
@@ -32,6 +31,11 @@ import {
   type Sheet,
   type SentForm,
 } from "../engine";
+import { Markdown } from "./markdown";
+
+/** What to do is a document with this name. It isn't one of the files. */
+export const TODO_NAME = "todo.md";
+export const ALL_DONE = "Every one is checked. You did it!";
 
 type Seen = {
   drawn: ReadonlySet<number>;
@@ -179,47 +183,51 @@ export function useLesson(
   };
 }
 
-/** What to do, and the goals with a mark on each one that is reached. */
-export function LessonBox({
+/**
+ * The document in the `todo.md` tab: what to do, and the goals with a mark on
+ * each one that is reached.
+ */
+export function TodoPage({
   lesson,
-  about,
+  words,
   reached,
   done,
   problem,
 }: {
   lesson: Lesson | undefined;
-  about: string;
+  /** What to do, in Markdown. */
+  words: string;
   reached: readonly boolean[];
   done: boolean;
   problem: string;
 }) {
   return (
-    <Drawer
-      title="What to do"
-      icon={faListCheck}
-      className="splat-code-lesson"
-      bodyClassName={lesson?.goals?.length ? "splat-code-goals" : undefined}
+    <div
+      className="splat-code-todo"
+      role="document"
+      aria-label={TODO_NAME}
+      tabIndex={0}
     >
-      <p>
-        {lesson ? <strong>{lesson.name}. </strong> : null}
-        {about}
-      </p>
+      <Markdown words={lesson ? `# ${lesson.name}\n\n${words}` : words} />
       {lesson?.goals?.length ? (
-        <Checklist
-          label="Goals"
-          items={lesson.goals.map((goal, at) => ({
-            words: goalWords(goal),
-            done: reached[at] ?? false,
-          }))}
-        />
+        <>
+          <h4>Goals</h4>
+          <Checklist
+            label="Goals"
+            items={lesson.goals.map((goal, at) => ({
+              words: goalWords(goal),
+              done: reached[at] ?? false,
+            }))}
+          />
+        </>
       ) : null}
       <Says good={problem ? false : done ? true : undefined}>
         {problem
           ? `This lesson's files can't be put in. ${problem}`
           : done
-            ? "Every one is checked. You did it!"
+            ? ALL_DONE
             : ""}
       </Says>
-    </Drawer>
+    </div>
   );
 }
